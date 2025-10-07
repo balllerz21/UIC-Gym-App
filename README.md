@@ -1,9 +1,8 @@
 # 484-project
 ## About 
-Gamified social platform for the UIC REC center that motivates students to stay active 
-and engaged. Duolingo but for fitness, where users can earn streaks/badges points for 
-working out and attending classes. The web app also fosters community by allowing users 
-to connect friends and celebrate achievements together. Users can also get workout 
-routines based on their specific needs and use speech to text interface to track 
-workouts.
+A gym app that is better than all those current gym workout apps. The goal is to make 
+the logging of workouts routines easier by having a speech to text interface for users 
+to use while simoustanly working out. The user will also have the options to create 
+workout routines based on their specific needs. A stretch goal would be to have a full 
+fledge app that can be used by UIC students as social network for gym bros and gals.
 
