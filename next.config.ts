@@ -1,27 +1,26 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-    "compilerOptions": {
-      "target": "es2017",
-      "lib": ["dom", "dom.iterable", "esnext"],
-      "allowJs": true,
-      "skipLibCheck": true,
-      "strict": false,
-      "forceConsistentCasingInFileNames": true,
-      "noEmit": true,
-      "esModuleInterop": true,
-      "module": "esnext",
-      "moduleResolution": "Bundler",
-      "resolveJsonModule": true,
-      "isolatedModules": true,
-      "jsx": "preserve",
-      "baseUrl": ".",
-      "paths": {
-        "@/*": ["./*"]
-      }
-    },
-    "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx"],
-    "exclude": ["node_modules"]
+    // "compilerOptions": {
+    //   "target": "es2017",
+    //   "lib": ["dom", "dom.iterable", "esnext"],
+    //   "allowJs": true,
+    //   "skipLibCheck": true,
+    //   "strict": false,
+    //   "forceConsistentCasingInFileNames": true,
+    //   "noEmit": true,
+    //   "esModuleInterop": true,
+    //   "module": "esnext",
+    //   "moduleResolution": "Bundler",
+    //   "resolveJsonModule": true,
+    //   "isolatedModules": true,
+    //   "jsx": "preserve",
+    //   "baseUrl": ".",
+    //   "paths": {
+    //     "@/*": ["./*"]
+    //   }
+    // },
+    // "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx"],
+    // "exclude": ["node_modules"]
+    
 };
-
-export default nextConfig;
