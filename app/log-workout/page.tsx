@@ -7,46 +7,71 @@ import { Separator } from "@/components/ui/separator";
 import { ArrowLeft, Mic, Save, Activity } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { onAuthChanged } from "@/app/utils/auth";
-
 import Guard from "@/components/Guard";
-import {
-  fetchWorkouts,
-  addWorkout,
-  parseExerciseString,
-} from "@/app/utils/workouts";
+
+
+import { fetchWorkouts, addWorkout, parseExerciseString } from "@/app/utils/workouts";
 
 export default function LogWorkoutPage() {
   const [isRecording, setIsRecording] = useState(false);
   const [transcription, setTranscription] = useState("");
   const [pastLogs, setPastLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
   const [saving, setSaving] = useState(false);
 
   const router = useRouter();
 
-  // ⭐ AUTH-AWARE DATA LOADING (Fixes Refresh Crash)
   useEffect(() => {
-    const unsub = onAuthChanged(async (user) => {
-      if (user) {
+    async function loadLogs() {
+      try {
         const logs = await fetchWorkouts();
         setPastLogs(logs);
+      } catch (e) {
+        console.error("Error loading workouts:", e);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
-    });
-
-    return () => unsub();
+    }
+    loadLogs();
   }, []);
 
-  const handleMicClick = () => {
-    setIsRecording(!isRecording);
+  const handleMicClick = async () => {
+    if (isRecording) {
+      // Stop recording
+      mediaRecorder?.stop();
+      setIsRecording(false);
+    } else {
+      setIsRecording(true);
 
-    if (!isRecording) {
-      setTimeout(() => {
-        setTranscription(
-          "Bench press 4 sets of 8 reps at 185 pounds. Incline dumbbell press 3 sets of 10 reps at 65 pounds each hand."
-        );
-      }, 2000);
+      // Request microphone permission
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const chunks: BlobPart[] = [];
+
+      recorder.ondataavailable = (e) => chunks.push(e.data);
+
+      recorder.onstop = async () => {
+        const blob = new Blob(chunks, { type: "audio/webm" });
+
+        // Send to our API route
+        const formData = new FormData();
+        formData.append("audio", blob, "recording.webm");
+
+        const res = await fetch("/api/transcribe", { method: "POST", body: formData });
+        const data = await res.json();
+
+        if (data.text) {
+          setTranscription(data.text);
+        } else {
+          console.error("Transcription failed:", data.error);
+        }
+      };
+
+      recorder.start();
+
+      // Keep reference so you can stop later
+      setMediaRecorder(recorder);
     }
   };
 
@@ -56,11 +81,13 @@ export default function LogWorkoutPage() {
     setSaving(true);
 
     try {
+      // Split transcription into sentences
       const rawExercises = transcription
         .split(".")
         .map((x) => x.trim())
         .filter(Boolean);
 
+      // Parse into structured exercise objects
       const parsedExercises = rawExercises.map((ex) =>
         parseExerciseString(ex)
       );
@@ -72,10 +99,11 @@ export default function LogWorkoutPage() {
         rawText: transcription,
       });
 
-      // Reload after saving
+      // Reload logs
       const logs = await fetchWorkouts();
       setPastLogs(logs);
 
+      // Reset transcription
       setTranscription("");
       setIsRecording(false);
     } catch (err) {
@@ -88,7 +116,7 @@ export default function LogWorkoutPage() {
   return (
     <Guard>
       <div className="min-h-screen bg-gray-50">
-        {/* HEADER */}
+        {/* Header */}
         <header
           className="bg-white border-b-2 shadow-sm"
           style={{ borderBottomColor: "#D50032" }}
@@ -109,9 +137,7 @@ export default function LogWorkoutPage() {
               >
                 <Mic className="w-6 h-6 text-white" />
               </div>
-              <h1 style={{ color: "#D50032" }}>
-                Speech-to-Text Workout Log
-              </h1>
+              <h1 style={{ color: "#D50032" }}>Speech-to-Text Workout Log</h1>
             </div>
           </div>
         </header>
@@ -141,15 +167,13 @@ export default function LogWorkoutPage() {
                 <Mic className="w-12 h-12 text-white" />
               </button>
               <p className="mt-4 text-gray-600">
-                {isRecording
-                  ? "Recording... Tap to stop"
-                  : "Tap to start recording"}
+                {isRecording ? "Recording... Tap to stop" : "Tap to start recording"}
               </p>
             </div>
 
             <Separator className="my-6" />
 
-            {/* TRANSCRIPTION */}
+            {/* TRANSCRIPTION BOX */}
             <div className="mb-6">
               <h3 className="mb-3" style={{ color: "#0033A0" }}>
                 Live Transcription
@@ -160,9 +184,7 @@ export default function LogWorkoutPage() {
               >
                 <p className="text-gray-700">
                   {transcription ||
-                    (isRecording
-                      ? "Listening..."
-                      : "Your workout description will appear here...")}
+                    (isRecording ? "Listening..." : "Your workout description will appear here...")}
                 </p>
               </div>
             </div>
@@ -179,7 +201,7 @@ export default function LogWorkoutPage() {
             </Button>
           </Card>
 
-          {/* EDIT LOG */}
+          {/* EDIT LOG*/}
           <Button
             className="mb-6 w-full h-12 rounded-lg text-white hover:opacity-90"
             style={{ backgroundColor: "#D50032" }}
@@ -197,9 +219,7 @@ export default function LogWorkoutPage() {
             {loading ? (
               <p className="text-gray-500">Loading...</p>
             ) : pastLogs.length === 0 ? (
-              <p className="text-gray-500 italic">
-                No past logs yet.
-              </p>
+              <p className="text-gray-500 italic">No past logs yet.</p>
             ) : (
               <div className="space-y-4">
                 {pastLogs.map((log: any) => (
@@ -228,17 +248,13 @@ export default function LogWorkoutPage() {
                       </div>
 
                       <Badge
-                        style={{
-                          backgroundColor: "#0033A0",
-                          color: "white",
-                        }}
+                        style={{ backgroundColor: "#0033A0", color: "white" }}
                       >
-                        {log.duration
-                          ? `${log.duration} min`
-                          : "--"}
+                        {log.duration ? `${log.duration} min` : "--"}
                       </Badge>
                     </div>
 
+                    {/* STRUCTURED EXERCISE DISPLAY */}
                     <div className="space-y-3 text-gray-700 ml-4">
                       {log.exercises?.map((ex: any, i: number) => (
                         <div
@@ -263,8 +279,7 @@ export default function LogWorkoutPage() {
 
                           {ex.weight !== null && ex.unit && (
                             <p>
-                              <strong>Weight:</strong> {ex.weight}{" "}
-                              {ex.unit}
+                              <strong>Weight:</strong> {ex.weight} {ex.unit}
                               {ex.perHand ? " (each hand)" : ""}
                             </p>
                           )}
