@@ -39,3 +39,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Seed scripts (LOCAL ONLY - NEVER COMMIT)
+seed/
+**/serviceAccount.json
+**/events.xlsx

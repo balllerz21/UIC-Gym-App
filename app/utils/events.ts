@@ -13,13 +13,13 @@ function userEventsCol(uid: string) {
 }
 
 function schoolEventsCol() {
-  return col("schoolEvents");
+  return col("events");
 }
 
 
 export async function createUserEvent(event: Record<string, any>) {
   const uid = requireUid();
-
+  if (!uid) return [];
   if (!event.date) throw new Error("Event must include a date");
 
   return await addDoc(userEventsCol(uid), {
@@ -31,7 +31,7 @@ export async function createUserEvent(event: Record<string, any>) {
 
 export async function fetchUserEvents() {
   const uid = requireUid();
-
+  if (!uid) return [];
   const q = query(userEventsCol(uid), orderBy("date", "asc"));
   const snap = await getDocs(q);
 

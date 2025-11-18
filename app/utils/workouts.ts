@@ -11,6 +11,7 @@ import { col, docRef, requireUid, timestamp, safeDocsMap } from "./firestore";
 
 export async function getWorkoutById(id: string) {
   const uid = requireUid();
+  if (!uid) return [];
   const ref = docRef(`users/${uid}/workouts/${id}`);
   const snap = await getDoc(ref);
   return { id: snap.id, ...snap.data() };
@@ -60,6 +61,7 @@ function workoutsCol(uid: string) {
 
 export async function fetchWorkouts() {
   const uid = requireUid();
+  if (!uid) return [];
   const q = query(workoutsCol(uid), orderBy("date", "desc"));
   const snap = await getDocs(q);
   return safeDocsMap(snap);
@@ -67,7 +69,7 @@ export async function fetchWorkouts() {
 
 export async function addWorkout(w: Record<string, any>) {
   const uid = requireUid();
-
+  if (!uid) throw new Error("User not logged in");
   if (!w.date) throw new Error("Workout must include a date");
   if (!w.duration) throw new Error("Workout must include duration");
   if (!w.exercises || w.exercises.length === 0)
