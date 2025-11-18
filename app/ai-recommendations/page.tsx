@@ -6,8 +6,10 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ArrowLeft, MessageSquare, Send, Activity, UtensilsCrossed, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { onAuthChanged } from "@/app/utils/auth";
+import type { User as FirebaseUser } from "firebase/auth";
 
 // defines the shape/structure of the message object that will be sent to the API route
 interface Message {
@@ -25,7 +27,18 @@ export default function AIRecommendationsPage() {
   ]);
   const [inputValue, setInputValue] = useState(""); // creates state to store the user's input message
   const [isLoading, setIsLoading] = useState(false); // creates state to track whether the AI is currently generating a reponse
-  const router = useRouter(); // creates a router instance to allow navigation back to the previous page 
+  const router = useRouter(); // creates a router instance to allow navigation back to the previous page
+
+  // Protect route - redirect to login if not authenticated
+  useEffect(() => {
+    const unsubscribe = onAuthChanged((user: FirebaseUser | null) => {
+      if (!user) {
+        router.replace('/');
+      }
+    });
+
+    return () => unsubscribe();
+  }, [router]); 
 
   // handles the sending of a message to gemini
   const handleSend = async () => {

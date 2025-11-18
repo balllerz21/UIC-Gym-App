@@ -190,23 +190,11 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import {
-  ArrowLeft,
-  Calendar as CalendarIcon,
-  Upload,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowLeft, Calendar as CalendarIcon, Upload, ChevronLeft, ChevronRight } from "lucide-react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { fetchAllEvents } from "@/app/utils/events";
-
-type AnyEvent = {
-  id?: string;
-  date: any;
-  source: "user" | "school";
-  [key: string]: any;
-};
+import { onAuthChanged } from "@/app/utils/auth";
+import type { User as FirebaseUser } from "firebase/auth";
 
 export default function CalendarPage() {
   const router = useRouter();
