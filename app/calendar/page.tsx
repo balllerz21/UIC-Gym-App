@@ -4,12 +4,25 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, Calendar as CalendarIcon, Upload, ChevronLeft, ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { onAuthChanged } from "@/app/utils/auth";
+import type { User as FirebaseUser } from "firebase/auth";
 
 export default function CalendarPage() {
   const [currentMonth] = useState(new Date(2025, 10)); // November 2025
   const router = useRouter();
+
+  // Protect route - redirect to login if not authenticated
+  useEffect(() => {
+    const unsubscribe = onAuthChanged((user: FirebaseUser | null) => {
+      if (!user) {
+        router.replace('/');
+      }
+    });
+
+    return () => unsubscribe();
+  }, [router]);
 
   const daysInMonth = new Date(2025, 11, 0).getDate();
   const firstDayOfMonth = new Date(2025, 10, 1).getDay();

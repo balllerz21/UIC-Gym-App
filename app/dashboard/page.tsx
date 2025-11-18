@@ -6,13 +6,26 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Mic, MessageSquare, Calendar, Flame, Activity, ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import ProfileDropdown from "@/components/ProfileDropdown";
+import { onAuthChanged } from "@/app/utils/auth";
+import type { User as FirebaseUser } from "firebase/auth";
 
 export default function DashboardPage() {
   const [weeklyOpen, setWeeklyOpen] = useState(false);
   const router = useRouter();
+
+  // Protect route - redirect to login if not authenticated
+  useEffect(() => {
+    const unsubscribe = onAuthChanged((user: FirebaseUser | null) => {
+      if (!user) {
+        router.replace('/');
+      }
+    });
+
+    return () => unsubscribe();
+  }, [router]);
 
   const handleNavigate = (page: string) => {
     router.push(`/${page}`);
