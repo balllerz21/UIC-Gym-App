@@ -7,9 +7,14 @@ import { Separator } from "@/components/ui/separator";
 import { ArrowLeft, Mic, Save, Activity } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Guard from "@/components/Guard";
+import { onAuthChanged } from "@/app/utils/auth";
 
-import { fetchWorkouts, addWorkout, parseExerciseString } from "@/app/utils/workouts";
+import Guard from "@/components/Guard";
+import {
+  fetchWorkouts,
+  addWorkout,
+  parseExerciseString,
+} from "@/app/utils/workouts";
 
 export default function LogWorkoutPage() {
   const [isRecording, setIsRecording] = useState(false);
@@ -20,18 +25,17 @@ export default function LogWorkoutPage() {
 
   const router = useRouter();
 
+  // ⭐ AUTH-AWARE DATA LOADING (Fixes Refresh Crash)
   useEffect(() => {
-    async function loadLogs() {
-      try {
+    const unsub = onAuthChanged(async (user) => {
+      if (user) {
         const logs = await fetchWorkouts();
         setPastLogs(logs);
-      } catch (e) {
-        console.error("Error loading workouts:", e);
-      } finally {
-        setLoading(false);
       }
-    }
-    loadLogs();
+      setLoading(false);
+    });
+
+    return () => unsub();
   }, []);
 
   const handleMicClick = () => {
@@ -39,7 +43,6 @@ export default function LogWorkoutPage() {
 
     if (!isRecording) {
       setTimeout(() => {
-        // Transcription Recording Simulation
         setTranscription(
           "Bench press 4 sets of 8 reps at 185 pounds. Incline dumbbell press 3 sets of 10 reps at 65 pounds each hand."
         );
@@ -53,13 +56,11 @@ export default function LogWorkoutPage() {
     setSaving(true);
 
     try {
-      // Split transcription into sentences
       const rawExercises = transcription
         .split(".")
         .map((x) => x.trim())
         .filter(Boolean);
 
-      // Parse into structured exercise objects
       const parsedExercises = rawExercises.map((ex) =>
         parseExerciseString(ex)
       );
@@ -71,11 +72,10 @@ export default function LogWorkoutPage() {
         rawText: transcription,
       });
 
-      // Reload logs
+      // Reload after saving
       const logs = await fetchWorkouts();
       setPastLogs(logs);
 
-      // Reset transcription
       setTranscription("");
       setIsRecording(false);
     } catch (err) {
@@ -88,7 +88,7 @@ export default function LogWorkoutPage() {
   return (
     <Guard>
       <div className="min-h-screen bg-gray-50">
-        {/* Header */}
+        {/* HEADER */}
         <header
           className="bg-white border-b-2 shadow-sm"
           style={{ borderBottomColor: "#D50032" }}
@@ -109,7 +109,9 @@ export default function LogWorkoutPage() {
               >
                 <Mic className="w-6 h-6 text-white" />
               </div>
-              <h1 style={{ color: "#D50032" }}>Speech-to-Text Workout Log</h1>
+              <h1 style={{ color: "#D50032" }}>
+                Speech-to-Text Workout Log
+              </h1>
             </div>
           </div>
         </header>
@@ -139,13 +141,15 @@ export default function LogWorkoutPage() {
                 <Mic className="w-12 h-12 text-white" />
               </button>
               <p className="mt-4 text-gray-600">
-                {isRecording ? "Recording... Tap to stop" : "Tap to start recording"}
+                {isRecording
+                  ? "Recording... Tap to stop"
+                  : "Tap to start recording"}
               </p>
             </div>
 
             <Separator className="my-6" />
 
-            {/* TRANSCRIPTION BOX */}
+            {/* TRANSCRIPTION */}
             <div className="mb-6">
               <h3 className="mb-3" style={{ color: "#0033A0" }}>
                 Live Transcription
@@ -156,7 +160,9 @@ export default function LogWorkoutPage() {
               >
                 <p className="text-gray-700">
                   {transcription ||
-                    (isRecording ? "Listening..." : "Your workout description will appear here...")}
+                    (isRecording
+                      ? "Listening..."
+                      : "Your workout description will appear here...")}
                 </p>
               </div>
             </div>
@@ -173,7 +179,7 @@ export default function LogWorkoutPage() {
             </Button>
           </Card>
 
-          {/* EDIT LOG*/}
+          {/* EDIT LOG */}
           <Button
             className="mb-6 w-full h-12 rounded-lg text-white hover:opacity-90"
             style={{ backgroundColor: "#D50032" }}
@@ -191,7 +197,9 @@ export default function LogWorkoutPage() {
             {loading ? (
               <p className="text-gray-500">Loading...</p>
             ) : pastLogs.length === 0 ? (
-              <p className="text-gray-500 italic">No past logs yet.</p>
+              <p className="text-gray-500 italic">
+                No past logs yet.
+              </p>
             ) : (
               <div className="space-y-4">
                 {pastLogs.map((log: any) => (
@@ -220,13 +228,17 @@ export default function LogWorkoutPage() {
                       </div>
 
                       <Badge
-                        style={{ backgroundColor: "#0033A0", color: "white" }}
+                        style={{
+                          backgroundColor: "#0033A0",
+                          color: "white",
+                        }}
                       >
-                        {log.duration ? `${log.duration} min` : "--"}
+                        {log.duration
+                          ? `${log.duration} min`
+                          : "--"}
                       </Badge>
                     </div>
 
-                    {/* STRUCTURED EXERCISE DISPLAY */}
                     <div className="space-y-3 text-gray-700 ml-4">
                       {log.exercises?.map((ex: any, i: number) => (
                         <div
@@ -251,7 +263,8 @@ export default function LogWorkoutPage() {
 
                           {ex.weight !== null && ex.unit && (
                             <p>
-                              <strong>Weight:</strong> {ex.weight} {ex.unit}
+                              <strong>Weight:</strong> {ex.weight}{" "}
+                              {ex.unit}
                               {ex.perHand ? " (each hand)" : ""}
                             </p>
                           )}

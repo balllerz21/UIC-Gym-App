@@ -7,9 +7,9 @@ import {
   type QuerySnapshot
 } from "firebase/firestore";
 
-export function requireUid(): string {
+export function requireUid(): string | null{
   const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error("Not signed in");
+  if (!uid) return null;
   return uid;
 }
 

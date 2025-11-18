@@ -26,10 +26,9 @@ export async function signOut() {
   await fbSignOut(auth);
 }
 
-export function requireUid(): string {
+export function requireUid(): string | null{
   const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error("Not signed in");
-  return uid;
+  return auth.currentUser?.uid ?? null;
 }
 
 
