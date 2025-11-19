@@ -129,7 +129,8 @@ type ChartTooltipContentProps = Omit<React.ComponentProps<"div">, "children"> & 
   indicator?: "line" | "dot" | "dashed";
 };
 
-function ChartTooltipContent(props: ChartTooltipContentProps) {
+function ChartTooltipContent(props: any) {
+  const typedProps = props as ChartTooltipContentProps;
   const {
     active,
     payload,
@@ -145,7 +146,7 @@ function ChartTooltipContent(props: ChartTooltipContentProps) {
     nameKey,
     labelKey,
     ...restProps
-  } = props;
+  } = typedProps;
   const { config } = useChart();
 
   const tooltipLabel = React.useMemo(() => {
