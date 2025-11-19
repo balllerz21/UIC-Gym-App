@@ -115,7 +115,7 @@ type TooltipPayloadItem = {
 
 type ChartTooltipContentProps = Omit<React.ComponentProps<"div">, "children"> & {
   active?: boolean;
-  payload?: TooltipPayloadItem[];
+  payload?: any;
   label?: string | number;
   labelFormatter?: (value: unknown, payload: TooltipPayloadItem[]) => React.ReactNode;
   labelClassName?: string;
