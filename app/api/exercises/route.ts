@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
+// variables that help with the querying of the API
 let lastQuery = "";
 let lastResponse: any = null;
 let lastTime = 0;
@@ -18,12 +19,14 @@ export async function GET(req: Request) {
       return NextResponse.json(lastResponse);
     }
 
+    // url for API requests
     const apiUrl =
       `https://exercisedb-api1.p.rapidapi.com/api/v1/exercises` +
       `?name=${encodeURIComponent(q)}` +
       `&keywords=${encodeURIComponent(q)}` +
       `&limit=3`;
 
+    // fetches requests
     const res = await fetch(apiUrl, {
       method: "GET",
       headers: {

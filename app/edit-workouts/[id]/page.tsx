@@ -23,6 +23,7 @@ export default function EditWorkoutPage() {
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
 
+  // fetches workout info by id 
   useEffect(() => {
     async function load() {
       const w = await getWorkoutById(id as string);
@@ -50,6 +51,7 @@ export default function EditWorkoutPage() {
     return () => clearTimeout(timer);
   }, [search]);
 
+  // adds exercises
   function addExercise(ex: any) {
     const news = {
       name: ex.name,
@@ -69,12 +71,14 @@ export default function EditWorkoutPage() {
     setSearchResults([]);
   }
 
+  // used to update the fields
   function updateField(i: number, field: string, value: any) {
     const updated = [...workout.exercises];
     updated[i][field] = value;
     setWorkout({ ...workout, exercises: updated });
   }
 
+  // deletes exercise from database 
   function removeExercise(i: number) {
     setWorkout({
       ...workout,

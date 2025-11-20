@@ -79,3 +79,4 @@ export async function fetchAllEvents() {
     all: [...user, ...school], 
   };
 }
+// rough draft of calendar - will be completely set up by final project

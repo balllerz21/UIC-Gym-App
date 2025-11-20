@@ -9,6 +9,11 @@ import {
 } from "firebase/firestore";
 import { col, docRef, requireUid, timestamp, safeDocsMap } from "./firestore";
 
+type WorkoutDoc = {
+  id: string;
+  date?: any;           
+  [key: string]: any;    
+};
 export async function getWorkoutById(id: string) {
   const uid = requireUid();
   if (!uid) return [];
@@ -17,6 +22,7 @@ export async function getWorkoutById(id: string) {
   return { id: snap.id, ...snap.data() };
 }
 
+// parses
 export function parseExerciseString(str: string) {
   const nameMatch = str.match(/^(.*?)(?=\s*\d)/);
 
@@ -88,6 +94,98 @@ export async function addWorkout(w: Record<string, any>) {
     createdAt: timestamp(),
   });
 }
+
+
+
+function normalizeDate(d: any): Date {
+  if (!d) return new Date(0);
+  if (typeof d.toDate === "function") return d.toDate();
+  if (d instanceof Date) return d;
+  if (typeof d === "string") return new Date(d);
+  return new Date(d);
+}
+
+export async function getMostRecentWorkout() {
+  const uid = requireUid();
+  if (!uid) return null;
+
+  const snap = await getDocs(query(workoutsCol(uid), orderBy("date", "desc")));
+
+  const list = safeDocsMap(snap) as WorkoutDoc[];
+  if (list.length === 0) return null;
+
+  return list[0];
+}
+
+export async function getTotalWorkouts() {
+  const uid = requireUid();
+  if (!uid) return 0;
+  const snap = await getDocs(workoutsCol(uid));
+  return snap.size;
+}
+
+export async function getWorkoutsThisWeek() {
+  const uid = requireUid();
+  if (!uid) return 0;
+  const now = new Date();
+  const cutoff = new Date();
+  cutoff.setDate(now.getDate() - 7);
+
+  const snap = await getDocs(workoutsCol(uid));
+  const list = safeDocsMap(snap) as WorkoutDoc[];
+  
+  return list.filter(w => normalizeDate(w.date) >= cutoff).length;
+}
+
+export async function getWeeklySummary() {
+  const uid = requireUid();
+
+  const now = new Date();
+  const cutoff = new Date();
+  cutoff.setDate(now.getDate() - 7);
+  if (!uid) return [];
+  const snap = await getDocs(workoutsCol(uid));
+  const list = safeDocsMap(snap) as WorkoutDoc[];
+
+  const filtered = list.filter(w => normalizeDate(w.date) >= cutoff);
+
+  return filtered.map(w => ({
+    id: w.id,
+    name: w.name ?? "Workout",
+    date: w.date,        
+    duration: w.duration,
+  }));
+}
+
+
+export async function getWorkoutStreak() {
+  const uid = requireUid();
+  if (!uid) return 0;  
+
+  const snap = await getDocs(query(workoutsCol(uid), orderBy("date", "desc")));
+  const list = safeDocsMap(snap) as WorkoutDoc[];
+
+  if (list.length === 0) return 0;
+
+  const today = new Date();
+  let streak = 0;
+
+  for (let i = 0; i < list.length; i++) {
+    const wd = normalizeDate(list[i].date);
+    const diff = Math.floor((today.getTime() - wd.getTime()) / (1000 * 60 * 60 * 24));
+
+    if (diff === streak) {
+      streak++;
+    } else {
+      break;
+    }
+  }
+
+  return streak;
+}
+
+
+
 
 export async function updateWorkout(id: string, next: Record<string, any>) {
   const uid = requireUid();

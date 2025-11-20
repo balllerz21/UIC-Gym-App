@@ -12,6 +12,7 @@ export default function EditWorkoutsPage() {
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
+  // fetches all workouts so that user can pick which one to edit
   useEffect(() => {
     async function load() {
       const logs = await fetchWorkouts();

@@ -31,3 +31,5 @@ export function safeDocsMap(snap: QuerySnapshot) {
     ...d.data(),
   }));
 }
+
+// shared functions by all other database functions
