@@ -15,5 +15,3 @@ const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 
 export const auth = getAuth(app);
 export const db = getFirestore(app);
-
-console.log("Loaded API KEY:", process.env.NEXT_PUBLIC_FB_API_KEY);
