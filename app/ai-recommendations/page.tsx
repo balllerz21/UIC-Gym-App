@@ -5,10 +5,19 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { ArrowLeft, MessageSquare, Send, Activity, UtensilsCrossed, Loader2 } from "lucide-react";
+import { ArrowLeft, MessageSquare, Send, Activity, Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthChanged } from "@/app/utils/auth";
+import { auth } from "@/firebase/firebase";
+import { fetchWorkouts } from "@/app/utils/workouts";
+import { 
+  getCurrentConversation, 
+  addMessageToConversation, 
+  updateLastMessage,
+  createNewConversation,
+  type Conversation 
+} from "@/app/utils/conversations";
 import type { User as FirebaseUser } from "firebase/auth";
 
 // defines the shape/structure of the message object that will be sent to the API route
@@ -27,13 +36,153 @@ export default function AIRecommendationsPage() {
   ]);
   const [inputValue, setInputValue] = useState(""); // creates state to store the user's input message
   const [isLoading, setIsLoading] = useState(false); // creates state to track whether the AI is currently generating a reponse
+  const [userId, setUserId] = useState<string | null>(null); // stores the current user's ID
+  const [conversationId, setConversationId] = useState<string | null>(null); // stores the current conversation ID
+  const [isLoadingHistory, setIsLoadingHistory] = useState(true); // tracks if we're loading conversation history
+  const [workoutStats, setWorkoutStats] = useState({
+    totalWorkouts: 0,
+    workoutsThisWeek: 0,
+    currentStreak: 0,
+    recentFocus: [] as string[],
+  });
   const router = useRouter(); // creates a router instance to allow navigation back to the previous page
 
-  // Protect route - redirect to login if not authenticated
+  // Load conversation history when user is authenticated
   useEffect(() => {
-    const unsubscribe = onAuthChanged((user: FirebaseUser | null) => {
+    const unsubscribe = onAuthChanged(async (user: FirebaseUser | null) => {
       if (!user) {
         router.replace('/');
+      } else {
+        setUserId(user.uid); // store user ID for API calls
+        
+        // Load conversation history and workout stats
+        try {
+          setIsLoadingHistory(true);
+          
+          // Load conversation and workouts in parallel
+          const [conversation, workouts] = await Promise.all([
+            getCurrentConversation(),
+            fetchWorkouts(),
+          ]);
+          
+          // Calculate workout statistics
+          if (workouts && workouts.length > 0) {
+            const now = new Date();
+            const startOfWeek = new Date(now);
+            startOfWeek.setDate(now.getDate() - now.getDay()); // Start of week (Sunday)
+            startOfWeek.setHours(0, 0, 0, 0);
+            
+            // Workouts this week
+            const workoutsThisWeek = workouts.filter((w: any) => {
+              if (!w.date) return false;
+              const workoutDate = w.date?.toDate?.() || new Date(w.date);
+              return workoutDate >= startOfWeek;
+            }).length;
+            
+            // Calculate streak (consecutive days with workouts)
+            let streak = 0;
+            const sortedWorkouts = (workouts as any[])
+              .filter((w: any) => w.date) // Filter out workouts without dates
+              .sort((a: any, b: any) => {
+                const dateA = a.date?.toDate?.() || new Date(a.date);
+                const dateB = b.date?.toDate?.() || new Date(b.date);
+                return dateB.getTime() - dateA.getTime();
+              });
+            
+            if (sortedWorkouts.length > 0) {
+              const today = new Date();
+              today.setHours(0, 0, 0, 0);
+              let checkDate = new Date(today);
+              
+              for (const workout of sortedWorkouts) {
+                const workoutDate = (workout as any).date?.toDate?.() || new Date((workout as any).date);
+                workoutDate.setHours(0, 0, 0, 0);
+                
+                if (workoutDate.getTime() === checkDate.getTime()) {
+                  streak++;
+                  checkDate.setDate(checkDate.getDate() - 1);
+                } else if (workoutDate.getTime() < checkDate.getTime()) {
+                  // Gap found, streak broken
+                  break;
+                }
+              }
+            }
+            
+            // Get recent focus (most common exercises from last 10 workouts)
+            const exerciseFrequency: Record<string, number> = {};
+            sortedWorkouts.slice(0, 10).forEach((workout: any) => {
+              workout.exercises?.forEach((ex: any) => {
+                const exName = ex.name?.toLowerCase() || "";
+                if (exName) {
+                  exerciseFrequency[exName] = (exerciseFrequency[exName] || 0) + 1;
+                }
+              });
+            });
+            
+            const recentFocus = Object.entries(exerciseFrequency)
+              .sort(([, a], [, b]) => b - a)
+              .slice(0, 3)
+              .map(([name]) => name.charAt(0).toUpperCase() + name.slice(1));
+            
+            setWorkoutStats({
+              totalWorkouts: workouts.length,
+              workoutsThisWeek,
+              currentStreak: streak,
+              recentFocus,
+            });
+          }
+          
+          // Load conversation
+          if (conversation && conversation.messages && conversation.messages.length > 0) {
+            setConversationId(conversation.id);
+            console.log("Loaded conversation with", conversation.messages.length, "messages");
+            
+            // Convert Firestore messages to Message format
+            const loadedMessages: Message[] = conversation.messages
+              .filter(msg => msg && msg.content && msg.role) // Filter out any invalid messages
+              .map(msg => ({
+                role: msg.role as 'user' | 'assistant',
+                content: msg.content || "",
+              }));
+            
+            console.log("Valid messages after filtering:", loadedMessages.length);
+            
+            if (loadedMessages.length > 0) {
+              setMessages(loadedMessages);
+            } else {
+              console.log("No valid messages found, creating new conversation");
+              // If no valid messages, create new conversation
+              const newConv = await createNewConversation();
+              if (newConv) {
+                setConversationId(newConv.id);
+                setMessages([{
+                  role: 'assistant',
+                  content: newConv.messages[0]?.content || "Hi! I'm your AI workout assistant. Ask me about workouts, form tips, or anything else!"
+                }]);
+              }
+            }
+          } else {
+            console.log("No conversation found, creating new one");
+            // Create new conversation if none exists
+            const newConv = await createNewConversation();
+            if (newConv) {
+              setConversationId(newConv.id);
+              setMessages([{
+                role: 'assistant',
+                content: newConv.messages[0]?.content || "Hi! I'm your AI workout assistant. Ask me about workouts, form tips, or anything else!"
+              }]);
+            }
+          }
+        } catch (error) {
+          console.error("Error loading conversation:", error);
+          // On error, still show welcome message
+          setMessages([{
+            role: 'assistant',
+            content: "Hi! I'm your AI workout assistant. Ask me about workouts, form tips, or anything else!"
+          }]);
+        } finally {
+          setIsLoadingHistory(false);
+        }
       }
     });
 
@@ -44,6 +193,11 @@ export default function AIRecommendationsPage() {
   const handleSend = async () => {
     // prevents the function from running if the input is empty or the AI is already generating a response
     if (!inputValue.trim() || isLoading) return;
+    
+    // Warn if userId is not set (but still allow sending - workout data just won't be included)
+    if (!userId) {
+      console.warn("userId is not set - workout data will not be included in this request");
+    }
 
     const newUserMessage: Message = {
       role: 'user',
@@ -51,18 +205,46 @@ export default function AIRecommendationsPage() {
     };
 
     setMessages(prev => [...prev, newUserMessage]); // updates the messages state with the new user message
+    
+    // Save user message to database
+    if (conversationId) {
+      try {
+        await addMessageToConversation(conversationId, {
+          role: 'user',
+          content: inputValue,
+        });
+      } catch (error) {
+        console.error("Error saving user message:", error);
+      }
+    }
+    
     const userMessage = inputValue; 
     setInputValue(""); // clears the input value to prepare for the next message
     setIsLoading(true); // sets the loading state to true to indicate that the AI is generating a response
 
     try {
+      // Fetch workouts on client side (since server-side Firestore access requires Admin SDK)
+      let workouts: any[] = [];
+      if (userId) {
+        try {
+          workouts = await fetchWorkouts();
+          console.log("Fetched workouts on client:", workouts.length);
+        } catch (workoutError) {
+          console.error("Error fetching workouts on client:", workoutError);
+        }
+      }
+      
       // prepares the conversation history (last 10 messages for context)
       const recentHistory = messages.slice(-10).map(msg => ({
         role: msg.role,
         content: msg.content
       }));
       
+      // Keep loading state true to show "Thinking..." spinner
+      // We'll set it to false when first chunk arrives
+
       // makes the HTTP POST request to the API route to send the user's message to gemini
+      console.log("Sending request with userId:", userId, "and", workouts.length, "workouts");
       const response = await fetch("/api/gemini", { 
         method: "POST",
         headers: {
@@ -71,29 +253,127 @@ export default function AIRecommendationsPage() {
         body: JSON.stringify({
           message: userMessage,
           conversationHistory: recentHistory,
+          userId: userId, // pass user ID for reference
+          workouts: workouts, // pass workouts data directly from client
         }),
       });
 
-      const data = await response.json();
-
       if (!response.ok) {
-        throw new Error(data.error || "Failed to get AI response");
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || "Failed to get AI response");
       }
 
-      const aiResponse: Message = {
-        role: "assistant",
-        content: data.message
-      };
+      // Check if response is streaming
+      if (!response.body) {
+        throw new Error("No response body");
+      }
 
-      setMessages(prev => [...prev, aiResponse]);
+      // Create placeholder message for streaming (but don't add it yet - wait for first chunk)
+      let streamingMessageAdded = false;
+
+      // Read the stream
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let accumulatedText = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        
+        if (done) break;
+        
+        // Decode the chunk
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split('\n');
+        
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              
+              if (data.text) {
+                // On first chunk, add the message and hide loading spinner
+                if (!streamingMessageAdded) {
+                  streamingMessageAdded = true;
+                  setIsLoading(false); // Hide "Thinking..." spinner
+                  const streamingMessage: Message = {
+                    role: "assistant",
+                    content: ""
+                  };
+                  setMessages(prev => [...prev, streamingMessage]);
+                  
+                  // Create assistant message in database
+                  if (conversationId) {
+                    try {
+                      await addMessageToConversation(conversationId, {
+                        role: 'assistant',
+                        content: "",
+                      });
+                    } catch (error) {
+                      console.error("Error creating assistant message:", error);
+                    }
+                  }
+                }
+                
+                accumulatedText += data.text;
+                
+                // Update the last message with accumulated text
+                setMessages(prev => {
+                  const newMessages = [...prev];
+                  newMessages[newMessages.length - 1] = {
+                    role: "assistant",
+                    content: accumulatedText
+                  };
+                  return newMessages;
+                });
+                
+                // Update message in database (debounced - only every 500ms to avoid too many writes)
+                if (conversationId && streamingMessageAdded) {
+                  // Use a simple debounce - update every 500ms
+                  if (!(window as any).lastDbUpdate) {
+                    (window as any).lastDbUpdate = Date.now();
+                  }
+                  if (Date.now() - (window as any).lastDbUpdate > 500) {
+                    (window as any).lastDbUpdate = Date.now();
+                    updateLastMessage(conversationId, accumulatedText).catch(err => 
+                      console.error("Error updating message:", err)
+                    );
+                  }
+                }
+              }
+              
+              if (data.done) {
+                // Streaming complete - final update to database
+                if (conversationId && accumulatedText) {
+                  try {
+                    await updateLastMessage(conversationId, accumulatedText);
+                  } catch (error) {
+                    console.error("Error saving final message:", error);
+                  }
+                }
+                return;
+              }
+            } catch (e) {
+              // Skip invalid JSON lines
+              console.error("Error parsing stream data:", e);
+            }
+          }
+        }
+      }
     } catch (err: any) {
-      setMessages(prev => [
-        ...prev,
-        {
+      // Remove the empty streaming message if there was an error
+      setMessages(prev => {
+        const newMessages = [...prev];
+        // Remove last message if it's empty (the streaming placeholder)
+        if (newMessages[newMessages.length - 1]?.content === "") {
+          newMessages.pop();
+        }
+        // Add error message
+        newMessages.push({
           role: 'assistant',
           content: `Sorry, I encountered an error: ${err.message || "Please try again later."}`
-        }
-      ]);
+        });
+        return newMessages;
+      });
     } finally {
       setIsLoading(false);
     }
@@ -135,42 +415,24 @@ export default function AIRecommendationsPage() {
                   <h4 style={{ color: '#0033A0' }}>Workout Log Summary</h4>
                 </div>
                 <div className="text-sm space-y-2 text-gray-700">
-                  <div className="flex justify-between"><span>Total Workouts:</span><span>127</span></div>
-                  <div className="flex justify-between"><span>This Week:</span><span>4</span></div>
+                  <div className="flex justify-between"><span>Total Workouts:</span><span>{workoutStats.totalWorkouts}</span></div>
+                  <div className="flex justify-between"><span>This Week:</span><span>{workoutStats.workoutsThisWeek}</span></div>
                   <div className="flex justify-between"><span>Current Streak:</span>
-                    <Badge style={{ backgroundColor: '#D50032', color: 'white' }}>7 days</Badge>
+                    <Badge style={{ backgroundColor: '#D50032', color: 'white' }}>
+                      {workoutStats.currentStreak} {workoutStats.currentStreak === 1 ? 'day' : 'days'}
+                    </Badge>
                   </div>
                 </div>
                 <Separator className="my-3" />
                 <div className="text-sm space-y-1 text-gray-700">
                   <p>Recent focus:</p>
-                  <p className="text-xs">• Push-Pull-Legs split</p>
-                  <p className="text-xs">• Progressive overload</p>
-                  <p className="text-xs">• Compound movements</p>
-                </div>
-              </div>
-
-              <Separator />
-
-              {/* Food Log */}
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <UtensilsCrossed className="w-5 h-5" style={{ color: '#0033A0' }} />
-                  <h4 style={{ color: '#0033A0' }}>Food Log Summary</h4>
-                </div>
-                <div className="text-sm space-y-2 text-gray-700">
-                  <div className="flex justify-between"><span>Avg Calories:</span><span>2,400</span></div>
-                  <div className="flex justify-between"><span>Protein/day:</span><span>165g</span></div>
-                  <div className="flex justify-between"><span>Hydration:</span>
-                    <Badge variant="outline" style={{ borderColor: '#0033A0', color: '#0033A0' }}>Good</Badge>
-                  </div>
-                </div>
-                <Separator className="my-3" />
-                <div className="text-sm space-y-1 text-gray-700">
-                  <p>Recent meals:</p>
-                  <p className="text-xs">• Chicken & rice bowls</p>
-                  <p className="text-xs">• Greek yogurt parfaits</p>
-                  <p className="text-xs">• Protein shakes</p>
+                  {workoutStats.recentFocus.length > 0 ? (
+                    workoutStats.recentFocus.map((exercise, idx) => (
+                      <p key={idx} className="text-xs">• {exercise}</p>
+                    ))
+                  ) : (
+                    <p className="text-xs text-gray-400">No recent workouts</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -181,6 +443,15 @@ export default function AIRecommendationsPage() {
         <div className="flex-1 flex flex-col">
           <Card className="flex-1 flex flex-col shadow-md">
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              {isLoadingHistory ? (
+                <div className="flex justify-center items-center h-full">
+                  <div className="flex items-center gap-2">
+                    <Loader2 className="w-5 h-5 animate-spin" style={{ color: '#D50032' }} />
+                    <p className="text-gray-500">Loading conversation...</p>
+                  </div>
+                </div>
+              ) : (
+                <>
               {messages.map((message, i) => (
                 <div key={i} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
                   <div
@@ -200,6 +471,8 @@ export default function AIRecommendationsPage() {
                     </div>
                   </div>
                 </div>
+              )}
+                </>
               )}
             </div>
 
