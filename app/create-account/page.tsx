@@ -1,16 +1,20 @@
-'use client';
+"use client";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Dumbbell } from "lucide-react";
+
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
-import { signUp } from "@/app/utils/auth";
+
+import { signUp, signInWithGoogle } from "@/app/utils/auth";
+import { auth } from "@/firebase/firebase";
 
 export default function CreateAccountPage() {
   const router = useRouter();
+
   const emailId = useId();
   const passwordId = useId();
   const confirmPasswordId = useId();
@@ -21,6 +25,7 @@ export default function CreateAccountPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,39 +37,93 @@ export default function CreateAccountPage() {
     }
 
     try {
-      await signUp(email, password); 
-      router.push("/dashboard");     
-    } catch (err) {
-      setErrorMsg("Sorry, could not create your account.");
+      setLoading(true);
+      await signUp(email, password);
+      router.push("/dashboard");
+    } catch (err: any) {
+      if (err.code === "auth/email-already-in-use") {
+        setErrorMsg("This email is already in use.");
+      } else if (err.code === "auth/invalid-email") {
+        setErrorMsg("Please enter a valid UIC email.");
+      } else if (err.code === "auth/weak-password") {
+        setErrorMsg("Your password must be at least 8 characters.");
+      } else {
+        setErrorMsg("Sorry, account creation failed.");
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleBackToLogin = () => {
-    router.push('/');
+
+  const handleGoogleSignup = async () => {
+    try {
+      setErrorMsg("");
+      setLoading(true);
+
+      const result = await signInWithGoogle(); // popup function
+
+      if (!result || !result.user) {
+        setErrorMsg("Google signup failed.");
+        return;
+      }
+
+      const user = result.user;
+      const email =
+        result.email ||
+        user.email ||
+        user.providerData?.[0]?.email ||
+        "";
+
+      // Enforce UIC emails
+      if (
+        !email.endsWith("@uic.edu") &&
+        !email.endsWith("@uicmail.uic.edu")
+      ) {
+        await auth.signOut();
+        setErrorMsg("Only UIC emails allowed.");
+        return;
+      }
+
+      // SUCCESS → go to dashboard
+      router.push("/dashboard");
+    } catch (err) {
+      console.error(err);
+      setErrorMsg("Google signup failed.");
+    } finally {
+      setLoading(false);
+    }
   };
+
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-white via-gray-50 to-blue-50 p-4">
       <Card className="w-full max-w-md p-8 shadow-xl border-2 border-gray-100">
+
+        {/* HEADER */}
         <div className="flex flex-col items-center mb-8">
           <div
             className="w-16 h-16 rounded-full flex items-center justify-center mb-4"
-            style={{ backgroundColor: '#D50032' }}
+            style={{ backgroundColor: "#D50032" }}
           >
             <Dumbbell className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-center" style={{ color: '#D50032' }}>Create Account</h1>
+
+          <h1 className="text-center text-xl font-bold" style={{ color: "#D50032" }}>
+            Create Account
+          </h1>
           <p className="text-gray-600 text-center mt-2">Join UIC Gym Tracker</p>
         </div>
 
+        {/* FORM */}
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor={nameId}>Full Name</Label>
             <Input
               id={nameId}
               type="text"
-              placeholder="John Doe"
-              className="h-11 rounded-lg border-gray-300"
+              placeholder="Your Name"
+              className="h-11"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               required
@@ -76,8 +135,8 @@ export default function CreateAccountPage() {
             <Input
               id={emailId}
               type="email"
-              placeholder="student@uic.edu"
-              className="h-11 rounded-lg border-gray-300"
+              placeholder="yourname@uic.edu"
+              className="h-11"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -89,8 +148,8 @@ export default function CreateAccountPage() {
             <Input
               id={passwordId}
               type="password"
-              placeholder="••••••••"
-              className="h-11 rounded-lg border-gray-300"
+              placeholder="Min. 8 characters"
+              className="h-11"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -103,8 +162,8 @@ export default function CreateAccountPage() {
             <Input
               id={confirmPasswordId}
               type="password"
-              placeholder="••••••••"
-              className="h-11 rounded-lg border-gray-300"
+              placeholder="Re-type your password"
+              className="h-11"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               required
@@ -116,40 +175,51 @@ export default function CreateAccountPage() {
             <p className="text-red-600 text-center text-sm">{errorMsg}</p>
           )}
 
+          {/* SUBMIT ACCOUNT */}
           <Button
             type="submit"
-            className="w-full h-11 rounded-lg text-white transition-all hover:opacity-90"
-            style={{ backgroundColor: '#D50032' }}
+            disabled={loading}
+            className="w-full h-11 text-white rounded-lg"
+            style={{ backgroundColor: "#D50032" }}
           >
-            Create Account
+            {loading ? "Creating..." : "Create Account"}
           </Button>
 
+          {/* BACK */}
           <Button
             type="button"
             variant="outline"
-            onClick={handleBackToLogin}
-            className="w-full h-11 rounded-lg transition-all hover:bg-gray-50"
-            style={{ borderColor: '#0033A0', color: '#0033A0' }}
+            onClick={() => router.push("/")}
+            className="w-full h-11 rounded-lg"
+            style={{ borderColor: "#0033A0", color: "#0033A0" }}
           >
             Back to Login
           </Button>
         </form>
 
-        <div className="mt-6 text-center">
-          <p className="text-sm text-gray-600">
-            By creating an account, you agree to our{" "}
-            <a href="#" className="hover:underline" style={{ color: "#0033A0" }}>
-              Terms of Service
-            </a>{" "}
-            and{" "}
-            <a href="#" className="hover:underline" style={{ color: "#0033A0" }}>
-              Privacy Policy
-            </a>
-          </p>
+        {/* GOOGLE SIGN UP */}
+        <div className="mt-6">
+          <div className="flex items-center my-4">
+            <div className="flex-grow border-t border-gray-300" />
+            <span className="mx-2 text-gray-500 text-sm">OR</span>
+            <div className="flex-grow border-t border-gray-300" />
+          </div>
+
+          <Button
+            type="button"
+            onClick={handleGoogleSignup}
+            disabled={loading}
+            className="w-full h-11 bg-white border border-gray-300 text-gray-800 flex items-center justify-center gap-3 hover:bg-gray-50"
+          >
+            <img
+              src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
+              alt="Google"
+              className="w-5 h-5"
+            />
+            Sign up with UIC Google
+          </Button>
         </div>
       </Card>
     </div>
   );
 }
-
-
