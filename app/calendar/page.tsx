@@ -114,17 +114,17 @@ export default function CalendarPage() {
       });
 
       days.push(
-        <div
+        <button
           key={day}
-          className="aspect-square border rounded-lg p-2 hover:shadow-md transition-shadow cursor-pointer"
-          onClick={() =>
+          type="button"
+          className="aspect-square border rounded-lg p-2 hover:shadow-md transition-shadow cursor-pointer text-left"
+          onClick={() => {
             setNewEvent({
               ...newEvent,
-              date: `${YEAR}-${String(MONTH + 1).padStart(2, "0")}-${String(
-                day
-              ).padStart(2, "0")}`,
-            }) || setShowAddModal(true)
-          }
+              date: `${YEAR}-${String(MONTH + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+            });
+            setShowAddModal(true);
+          }}
         >
           <div className="text-sm mb-1">{day}</div>
 
@@ -133,9 +133,8 @@ export default function CalendarPage() {
               const label =
                 event.title ||
                 event.name ||
-                (Array.isArray(event.programming) &&
-                  event.programming[0]) ||
-                event.theme || event.holidays
+                (Array.isArray(event.programming) && event.programming[0]) ||
+                event.theme ||
                 "Event";
 
               const color =
@@ -152,7 +151,7 @@ export default function CalendarPage() {
               );
             })}
           </div>
-        </div>
+        </button>
       );
     }
 
