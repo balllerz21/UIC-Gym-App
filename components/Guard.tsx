@@ -1,9 +1,10 @@
+
 'use client';
 import { useEffect, useState } from "react";
 import { onAuthChanged } from "@/app/utils/auth";
 import { useRouter } from "next/navigation";
 
-export default function AuthGuard({ children }: { children: React.ReactNode }) {
+export default function Guard({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
