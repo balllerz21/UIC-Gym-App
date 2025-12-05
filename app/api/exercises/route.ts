@@ -19,7 +19,8 @@ export async function GET(req: Request) {
       return NextResponse.json(lastResponse);
     }
 
-    // url for API requests
+    // url for API requests 
+    // checking if API deployment works
     const apiUrl =
       `https://exercisedb-api1.p.rapidapi.com/api/v1/exercises` +
       `?name=${encodeURIComponent(q)}` +
