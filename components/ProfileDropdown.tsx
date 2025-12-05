@@ -43,8 +43,7 @@ export default function ProfileDropdown() {
   const handleLogout = async () => {
     try {
       await signOut();
-<<<<<<< HEAD
-      setUserEmail("");
+      setEmail("");
       router.replace('/');
 
       if (typeof window !== 'undefined') {
@@ -53,14 +52,6 @@ export default function ProfileDropdown() {
     } catch (error) {
       console.error('Error signing out:', error);
       router.replace('/');
-=======
-      router.push("/");
-      if (typeof window !== "undefined") {
-        window.history.replaceState(null, "/");
-      }
-    } catch (err) {
-      throw err
->>>>>>> origin/main
     }
   };
 
