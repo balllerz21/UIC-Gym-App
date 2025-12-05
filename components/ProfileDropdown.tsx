@@ -30,22 +30,16 @@ export default function ProfileDropdown() {
   const handleLogout = async () => {
     try {
       await signOut();
-      // Use replace instead of push to prevent back navigation
+      setUserEmail("");
       router.replace('/');
-      // Clear browser history to prevent going back to protected pages
+
       if (typeof window !== 'undefined') {
         window.history.replaceState(null, '', '/');
       }
     } catch (error) {
       console.error('Error signing out:', error);
-      // Still redirect to login page even if sign out fails
       router.replace('/');
     }
-  };
-
-  const handleSettings = () => {
-    // TODO: Navigate to settings page
-    console.log('Navigate to settings');
   };
 
   return (
@@ -73,7 +67,7 @@ export default function ProfileDropdown() {
           <UserCircle className="mr-2 h-4 w-4" />
           <span>Profile</span>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={handleSettings}>
+        <DropdownMenuItem onClick={() => router.push('/settings')}>
           <Settings className="mr-2 h-4 w-4" />
           <span>Settings</span>
         </DropdownMenuItem>
