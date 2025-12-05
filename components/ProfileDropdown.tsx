@@ -43,12 +43,15 @@ export default function ProfileDropdown() {
   const handleLogout = async () => {
     try {
       await signOut();
-      router.push("/");
-      if (typeof window !== "undefined") {
-        window.history.replaceState(null, "/");
+      setEmail("");
+      router.replace('/');
+
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '/');
       }
-    } catch (err) {
-      throw err
+    } catch (error) {
+      console.error('Error signing out:', error);
+      router.replace('/');
     }
   };
 
@@ -83,8 +86,7 @@ export default function ProfileDropdown() {
           <UserCircle className="mr-2 h-4 w-4" />
           <span>Profile</span>
         </DropdownMenuItem>
-
-        <DropdownMenuItem onClick={() => console.log("Navigate to settings")}>
+        <DropdownMenuItem onClick={() => router.push('/settings')}>
           <Settings className="mr-2 h-4 w-4" />
           <span>Settings</span>
         </DropdownMenuItem>
