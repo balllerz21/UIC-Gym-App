@@ -19,6 +19,7 @@ import {
   type Conversation 
 } from "@/app/utils/conversations";
 import type { User as FirebaseUser } from "firebase/auth";
+import ProfileDropdown from "@/components/ProfileDropdown";
 
 // defines the shape/structure of the message object that will be sent to the API route
 interface Message {
@@ -383,21 +384,24 @@ export default function AIRecommendationsPage() {
     <div className="min-h-screen bg-gray-50 flex flex-col">
       {/* Header */}
       <header className="bg-white border-b-2 shadow-sm" style={{ borderBottomColor: '#D50032' }}>
-        <div className="max-w-7xl mx-auto px-8 py-4 flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => router.back()}
-            className="hover:bg-gray-100 rounded-lg"
-          >
-            <ArrowLeft className="w-5 h-5" style={{ color: '#D50032' }} />
-          </Button>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#0033A0' }}>
-              <MessageSquare className="w-6 h-6 text-white" />
+        <div className="max-w-7xl mx-auto px-8 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => router.back()}
+              className="hover:bg-gray-100 rounded-lg"
+            >
+              <ArrowLeft className="w-5 h-5" style={{ color: '#D50032' }} />
+            </Button>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#0033A0' }}>
+                <MessageSquare className="w-6 h-6 text-white" />
+              </div>
+              <h1 style={{ color: '#0033A0' }}>AI Workout Assistant</h1>
             </div>
-            <h1 style={{ color: '#0033A0' }}>AI Workout Assistant</h1>
           </div>
+          <ProfileDropdown />
         </div>
       </header>
 
