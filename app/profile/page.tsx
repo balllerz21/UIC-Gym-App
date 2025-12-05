@@ -6,7 +6,6 @@ import { Separator } from "@/components/ui/separator";
 import { ArrowLeft, User, Mail, Calendar, Activity } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useId } from "react";
 import { onAuthChanged } from "@/app/utils/auth";
 import type { User as FirebaseUser } from "firebase/auth";
 import { getUserProfile } from "@/app/utils/users";
