@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import ProfileDropdown from "@/components/ProfileDropdown";
 import {
   ArrowLeft,
   Calendar as CalendarIcon,
@@ -12,7 +13,10 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { fetchAllEvents } from "@/app/utils/events";
+import { createUserEvent, fetchAllEvents } from "@/app/utils/events";
+import { onAuthChanged } from "../utils/auth";
+import { set } from "react-hook-form";
+
 
 type AnyEvent = {
   id?: string;
@@ -28,6 +32,13 @@ export default function CalendarPage() {
 
   const [events, setEvents] = useState<AnyEvent[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newEvent, setNewEvent] = useState({
+    title: "",
+    date: "",
+    notes: "",
+  });
 
   const daysInMonth = new Date(YEAR, MONTH + 1, 0).getDate();
   const firstDayOfMonth = new Date(YEAR, MONTH, 1).getDay();
@@ -50,6 +61,41 @@ export default function CalendarPage() {
     load();
   }, []);
 
+  const handleCreateEvent = async () => {
+    if(!newEvent.title || !newEvent.date) {
+      alert("Please fill in all required fields.");
+      return;
+    }
+
+    const user = await new Promise((resolve) => {
+      const unsub = onAuthChanged((u) => {
+        resolve(u);
+        unsub();
+      });
+    });
+
+    if (!user) {
+      alert("You must be logged in to create an event.");
+      return;
+    }
+
+    await createUserEvent({
+      title: newEvent.title,
+      date: new Date(newEvent.date),
+      notes: newEvent.notes,
+    });
+
+    setShowAddModal(false);
+    const{all} = await fetchAllEvents();
+    setEvents(all as AnyEvent[]);
+
+    setNewEvent({
+      title: "",
+      date: "",
+      notes: "",
+    });
+  };
+
   const renderCalendar = () => {
     const days = [];
 
@@ -68,9 +114,17 @@ export default function CalendarPage() {
       });
 
       days.push(
-        <div
+        <button
           key={day}
-          className="aspect-square border rounded-lg p-2 hover:shadow-md transition-shadow cursor-pointer"
+          type="button"
+          className="aspect-square border rounded-lg p-2 hover:shadow-md transition-shadow cursor-pointer text-left"
+          onClick={() => {
+            setNewEvent({
+              ...newEvent,
+              date: `${YEAR}-${String(MONTH + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+            });
+            setShowAddModal(true);
+          }}
         >
           <div className="text-sm mb-1">{day}</div>
 
@@ -79,9 +133,8 @@ export default function CalendarPage() {
               const label =
                 event.title ||
                 event.name ||
-                (Array.isArray(event.programming) &&
-                  event.programming[0]) ||
-                event.theme || event.holidays
+                (Array.isArray(event.programming) && event.programming[0]) ||
+                event.theme ||
                 "Event";
 
               const color =
@@ -98,7 +151,7 @@ export default function CalendarPage() {
               );
             })}
           </div>
-        </div>
+        </button>
       );
     }
 
@@ -112,28 +165,29 @@ export default function CalendarPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header
-        className="bg-white border-b-2 shadow-sm"
-        style={{ borderBottomColor: "#D50032" }}
-      >
-        <div className="max-w-7xl mx-auto px-8 py-4 flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => router.push("/dashboard")}
-            className="hover:bg-gray-100 rounded-lg"
-          >
-            <ArrowLeft className="w-5 h-5" style={{ color: "#D50032" }} />
-          </Button>
-          <div className="flex items-center gap-3">
-            <div
-              className="w-10 h-10 rounded-lg flex items-center justify-center"
-              style={{ backgroundColor: "#D50032" }}
+      <header className="bg-white border-b-2 shadow-sm" style={{ borderBottomColor: "#D50032" }}>
+        <div className="max-w-7xl mx-auto px-8 py-4 flex items-center justify-between">
+          <div className="flex gap-4">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => router.push("/dashboard")}
+              className="hover:bg-gray-100 rounded-lg"
             >
-              <CalendarIcon className="w-6 h-6 text-white" />
+              <ArrowLeft className="w-5 h-5" style={{ color: "#D50032" }} />
+            </Button>
+            <div className="flex items-center gap-3">
+              <div
+                className="w-10 h-10 rounded-lg flex items-center justify-center"
+                style={{ backgroundColor: "#D50032" }}
+              >
+                <CalendarIcon className="w-6 h-6 text-white" />
+              </div>
+              <h1 style={{ color: "#D50032" }}>Calendar & Events</h1>
+              
             </div>
-            <h1 style={{ color: "#D50032" }}>Calendar & Events</h1>
           </div>
+          <ProfileDropdown />
         </div>
       </header>
 
@@ -173,6 +227,7 @@ export default function CalendarPage() {
                   )
                 )}
               </div>
+              
               <div className="grid grid-cols-7 gap-2">
                 {loading ? (
                   <div className="col-span-7 text-center text-sm text-gray-500 py-8">
@@ -220,9 +275,6 @@ export default function CalendarPage() {
                     event.theme ||
                     "Event";
 
-                  const badgeLabel =
-                    event.source === "school" ? "School" : "You";
-
                   return (
                     <div
                       key={index}
@@ -239,7 +291,7 @@ export default function CalendarPage() {
                             color: "white",
                           }}
                         >
-                          {badgeLabel}
+                          {event.source === "school" ? "School" : "You"}
                         </Badge>
                       </div>
                       <p className="text-sm text-gray-600 mb-2">
@@ -264,6 +316,7 @@ export default function CalendarPage() {
               <Button
                 className="w-full mt-6 rounded-lg text-white transition-all hover:opacity-90"
                 style={{ backgroundColor: "#D50032" }}
+                onClick={() => setShowAddModal(true)}
               >
                 Add New Event
               </Button>
@@ -271,6 +324,72 @@ export default function CalendarPage() {
           </aside>
         </div>
       </main>
+
+      {showAddModal && (
+          <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded-lg shadow-xl w-96">
+            <h2 className="text-lg font-semibold mb-4" style={{ color: "#D50032" }}>
+              Add New Event
+            </h2>
+
+            <div className="space-y-4 mb-4">
+              <div>
+                <label className="text-sm font-medium">Event Title</label>
+                <input
+                  type="text"
+                  className="w-full border rounded p-2"
+                  value={newEvent.title}
+                  onChange={(e) =>
+                    setNewEvent({ ...newEvent, title: e.target.value })
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="text-sm font-medium">Date</label>
+                <input
+                  type="date"
+                  className="w-full border rounded p-2"
+                  value={newEvent.date}
+                  onChange={(e) =>
+                    setNewEvent({ ...newEvent, date: e.target.value })
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="text-sm font-medium">Notes (optional)</label>
+                <textarea
+                  className="w-full border rounded p-2"
+                  rows={3}
+                  value={newEvent.notes}
+                  onChange={(e) =>
+                    setNewEvent({ ...newEvent, notes: e.target.value })
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <Button
+                className="flex-1"
+                style={{ backgroundColor: "#D50032" }}
+                onClick={handleCreateEvent}
+              >
+                Save Event
+              </Button>
+              <Button
+                variant="outline"
+                className="flex-1"
+                style={{ borderColor: "#0033A0", color: "#0033A0" }}
+                onClick={() => setShowAddModal(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
