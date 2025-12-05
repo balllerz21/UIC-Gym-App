@@ -6,13 +6,17 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Mic, MessageSquare, Calendar, Flame, Activity, ChevronDown, Loader2 } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Mic, MessageSquare, Calendar as CalendarIcon, Flame, Activity, ChevronDown, Loader2, Target, Plus, Check, Trash2, ChevronRight, Edit2, Dumbbell } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import ProfileDropdown from "@/components/ProfileDropdown";
 import { onAuthChanged } from "@/app/utils/auth";
 import type { User as FirebaseUser } from "firebase/auth";
 import { fetchWorkouts } from "@/app/utils/workouts";
+import { fetchGoals, createGoal, updateGoal, deleteGoal, type Goal } from "@/app/utils/goals";
 
 type NormalizedWorkout = {
   id?: string;
@@ -47,6 +51,19 @@ export default function DashboardPage() {
   const [recentWorkout, setRecentWorkout] = useState<NormalizedWorkout | null>(null);
   const [weeklySummary, setWeeklySummary] = useState<WeeklySummaryItem[]>([]);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [loadingGoals, setLoadingGoals] = useState(true);
+  const [showGoalDialog, setShowGoalDialog] = useState(false);
+  const [newGoalTitle, setNewGoalTitle] = useState("");
+  const [newGoalDescription, setNewGoalDescription] = useState("");
+  const [newGoalDueDate, setNewGoalDueDate] = useState<Date | undefined>(undefined);
+  const [isCreatingGoal, setIsCreatingGoal] = useState(false);
+  const [expandedDescriptions, setExpandedDescriptions] = useState<Set<string>>(new Set());
+  const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
+  const [editGoalTitle, setEditGoalTitle] = useState("");
+  const [editGoalDescription, setEditGoalDescription] = useState("");
+  const [editGoalDueDate, setEditGoalDueDate] = useState<Date | undefined>(undefined);
+  const [isUpdatingGoal, setIsUpdatingGoal] = useState(false);
   const router = useRouter();
 
   const normalizeDate = (value: any): Date | null => {
@@ -92,6 +109,15 @@ export default function DashboardPage() {
     });
   };
 
+  const formatDateForPicker = (date?: Date) => {
+    if (!date) return "";
+    return date.toLocaleDateString(undefined, {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+  };
+
   // Protect route - redirect to login if not authenticated
   useEffect(() => {
     let isMounted = true;
@@ -105,8 +131,17 @@ export default function DashboardPage() {
       setLoadingDashboard(true);
 
       try {
-        const workouts = await fetchWorkouts();
+        // Load workouts and goals in parallel
+        const [workouts, userGoals] = await Promise.all([
+          fetchWorkouts(),
+          fetchGoals(),
+        ]);
+        
         if (!isMounted) return;
+
+        // Set goals
+        setGoals(userGoals);
+        setLoadingGoals(false);
 
         const normalized = (workouts as any[])
           .map((workout) => {
@@ -171,6 +206,8 @@ export default function DashboardPage() {
           });
           setRecentWorkout(null);
           setWeeklySummary([]);
+          setGoals([]);
+          setLoadingGoals(false);
         }
       } finally {
         if (isMounted) {
@@ -187,6 +224,129 @@ export default function DashboardPage() {
 
   const handleNavigate = (page: string) => {
     router.push(`/${page}`);
+  };
+
+  const handleCreateGoal = async () => {
+    if (!newGoalTitle.trim()) return;
+    
+    setIsCreatingGoal(true);
+    try {
+      const goal = await createGoal(
+        newGoalTitle.trim(), 
+        newGoalDescription.trim() || undefined,
+        newGoalDueDate || undefined
+      );
+      if (goal) {
+        setGoals(prev => [goal, ...prev]);
+        setNewGoalTitle("");
+        setNewGoalDescription("");
+        setNewGoalDueDate(undefined);
+        setShowGoalDialog(false);
+      }
+    } catch (error) {
+      console.error("Error creating goal:", error);
+      alert("Failed to create goal. Please try again.");
+    } finally {
+      setIsCreatingGoal(false);
+    }
+  };
+
+  const handleEditGoal = (goal: Goal) => {
+    setEditingGoal(goal);
+    setEditGoalTitle(goal.title);
+    setEditGoalDescription(goal.description || "");
+    const dueDate = normalizeDate(goal.dueDate);
+    setEditGoalDueDate(dueDate || undefined);
+  };
+
+  const handleUpdateGoal = async () => {
+    if (!editingGoal || !editGoalTitle.trim()) return;
+    
+    setIsUpdatingGoal(true);
+    try {
+      await updateGoal(editingGoal.id, {
+        title: editGoalTitle.trim(),
+        description: editGoalDescription.trim() || undefined,
+        dueDate: editGoalDueDate || null,
+      });
+      
+      setGoals(prev => prev.map(goal => 
+        goal.id === editingGoal.id 
+          ? { ...goal, title: editGoalTitle.trim(), description: editGoalDescription.trim() || undefined, dueDate: editGoalDueDate || undefined }
+          : goal
+      ));
+      
+      setEditingGoal(null);
+      setEditGoalTitle("");
+      setEditGoalDescription("");
+      setEditGoalDueDate(undefined);
+    } catch (error) {
+      console.error("Error updating goal:", error);
+      alert("Failed to update goal. Please try again.");
+    } finally {
+      setIsUpdatingGoal(false);
+    }
+  };
+
+  const getDueDateStatus = (dueDate: any) => {
+    if (!dueDate) return null;
+    const date = normalizeDate(dueDate);
+    if (!date) return null;
+    
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const due = new Date(date);
+    due.setHours(0, 0, 0, 0);
+    
+    const diffTime = due.getTime() - today.getTime();
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (diffDays < 0) return { status: 'overdue', days: Math.abs(diffDays) };
+    if (diffDays === 0) return { status: 'today', days: 0 };
+    if (diffDays <= 3) return { status: 'soon', days: diffDays };
+    return { status: 'upcoming', days: diffDays };
+  };
+
+  const handleToggleGoal = async (goalId: string, currentCompleted: boolean) => {
+    try {
+      await updateGoal(goalId, { completed: !currentCompleted });
+      setGoals(prev => prev.map(goal => 
+        goal.id === goalId ? { ...goal, completed: !currentCompleted } : goal
+      ));
+    } catch (error) {
+      console.error("Error updating goal:", error);
+      alert("Failed to update goal. Please try again.");
+    }
+  };
+
+  const handleDeleteGoal = async (goalId: string) => {
+    if (!confirm("Are you sure you want to delete this goal?")) return;
+    
+    try {
+      await deleteGoal(goalId);
+      setGoals(prev => prev.filter(goal => goal.id !== goalId));
+      // Remove from expanded set if it was expanded
+      setExpandedDescriptions(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(goalId);
+        return newSet;
+      });
+    } catch (error) {
+      console.error("Error deleting goal:", error);
+      alert("Failed to delete goal. Please try again.");
+    }
+  };
+
+  const toggleDescription = (goalId: string) => {
+    setExpandedDescriptions(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(goalId)) {
+        newSet.delete(goalId);
+      } else {
+        newSet.add(goalId);
+      }
+      return newSet;
+    });
   };
 
   return (
@@ -243,7 +403,7 @@ export default function DashboardPage() {
           >
             <div className="flex flex-col items-center text-center space-y-4">
               <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ backgroundColor: '#D50032' }}>
-                <Calendar className="w-8 h-8 text-white" />
+                <CalendarIcon className="w-8 h-8 text-white" />
               </div>
               <h3 style={{ color: '#D50032' }}>Calendar & Events</h3>
               <p className="text-gray-600">Schedule and track your training</p>
@@ -274,7 +434,7 @@ export default function DashboardPage() {
             {/* Workouts This Week */}
             <div className="flex items-center gap-4 p-4 bg-blue-50 rounded-lg transition-transform duration-200 hover:-translate-y-1 hover:shadow-lg">
               <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ backgroundColor: '#0033A0' }}>
-                <Activity className="w-6 h-6 text-white" />
+                <Dumbbell className="w-6 h-6 text-white" />
               </div>
               <div>
                 <p className="text-gray-600">This Week</p>
@@ -303,63 +463,352 @@ export default function DashboardPage() {
           {/* Recent Workout Summary */}
           <div className="mb-6">
             <h3 className="mb-3" style={{ color: '#0033A0' }}>Recent Workout</h3>
-            <div className="bg-white border rounded-lg p-4">
-              {loadingDashboard ? (
+            {loadingDashboard ? (
+              <div className="bg-white border rounded-lg p-4">
                 <div className="flex items-center gap-2 text-gray-500">
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <p>Loading recent workout...</p>
                 </div>
-              ) : recentWorkout ? (
-                <>
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-gray-900">{formatWorkoutName(recentWorkout)}</p>
-                    <Badge style={{ backgroundColor: '#D50032', color: 'white' }}>Logged</Badge>
-                  </div>
-                  <p className="text-gray-600 text-sm mb-2">
-                    {formatDateLabel(recentWorkout.workoutDate)} • {formatDuration(recentWorkout.duration)}
-                  </p>
-                  <div className="space-y-1 text-sm text-gray-700">
-                    {recentWorkout.exercises?.slice(0, 3).map((exercise, idx) => (
-                      <p key={idx}>
-                        • {exercise.name || "Exercise"}{" "}
-                        {exercise.sets ? `${exercise.sets} sets` : ""}{" "}
-                        {exercise.reps ? `× ${exercise.reps} reps` : ""}{" "}
-                        {exercise.weight ? `@ ${exercise.weight}` : ""}
-                      </p>
-                    ))}
-                    {recentWorkout.exercises && recentWorkout.exercises.length === 0 && (
-                      <p className="text-gray-500">No exercises logged for this workout.</p>
-                    )}
-                    {recentWorkout.exercises && recentWorkout.exercises.length > 3 && (
-                      <p className="text-xs text-gray-500">
-                        +{recentWorkout.exercises.length - 3} more exercises
-                      </p>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <p className="text-gray-500 text-sm">
-                  Log your first workout to see a summary here.
+              </div>
+            ) : recentWorkout ? (
+              <div className="bg-white border rounded-lg p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-gray-900">{formatWorkoutName(recentWorkout)}</p>
+                  <Badge style={{ backgroundColor: '#D50032', color: 'white' }}>Logged</Badge>
+                </div>
+                <p className="text-gray-600 text-sm mb-2">
+                  {formatDateLabel(recentWorkout.workoutDate)} • {formatDuration(recentWorkout.duration)}
                 </p>
-              )}
-            </div>
+                <div className="space-y-1 text-sm text-gray-700">
+                  {recentWorkout.exercises?.slice(0, 3).map((exercise, idx) => (
+                    <p key={idx}>
+                      • {exercise.name || "Exercise"}{" "}
+                      {exercise.sets ? `${exercise.sets} sets` : ""}{" "}
+                      {exercise.reps ? `× ${exercise.reps} reps` : ""}{" "}
+                      {exercise.weight ? `@ ${exercise.weight}` : ""}
+                    </p>
+                  ))}
+                  {recentWorkout.exercises && recentWorkout.exercises.length === 0 && (
+                    <p className="text-gray-500">No exercises logged for this workout.</p>
+                  )}
+                  {recentWorkout.exercises && recentWorkout.exercises.length > 3 && (
+                    <p className="text-xs text-gray-500">
+                      +{recentWorkout.exercises.length - 3} more exercises
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg text-center">
+                <Dumbbell className="w-8 h-8 mx-auto mb-2 text-gray-400" />
+                <p className="text-gray-600 text-sm mb-2">No workouts yet</p>
+                <p className="text-gray-500 text-xs">Log your first workout to see a summary here!</p>
+              </div>
+            )}
           </div>
 
           <Separator className="my-6" />
 
-          {/* Reminders */}
+          {/* Goals */}
           <div className="mb-6">
-            <h3 className="mb-3" style={{ color: '#0033A0' }}>Reminders</h3>
+            <div className="flex items-center justify-between mb-3">
+              <h3 style={{ color: '#0033A0' }}>Goals</h3>
+              <Dialog open={showGoalDialog} onOpenChange={setShowGoalDialog}>
+                <DialogTrigger asChild>
+                  <Button 
+                    size="sm" 
+                    style={{ backgroundColor: '#0033A0', color: 'white' }}
+                    className="flex items-center gap-2"
+                  >
+                    <Plus className="w-4 h-4" />
+                    New Goal
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="bg-white [&>button]:hidden">
+                  <DialogHeader>
+                    <DialogTitle style={{ color: "#D50032" }}>Create New Goal</DialogTitle>
+                    <DialogDescription>
+                      Set a fitness goal to track your progress and stay motivated.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4 py-4">
+                    <div className="space-y-2">
+                      <label htmlFor="goal-title" className="text-sm font-medium">
+                        Goal Title *
+                      </label>
+                      <Input
+                        id="goal-title"
+                        placeholder="e.g., Run 5K, Bench 225lbs, Lose 10lbs"
+                        value={newGoalTitle}
+                        onChange={(e) => setNewGoalTitle(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            handleCreateGoal();
+                          }
+                        }}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="goal-description" className="text-sm font-medium">
+                        Description (optional)
+                      </label>
+                      <Textarea
+                        id="goal-description"
+                        placeholder="Add more details about your goal..."
+                        value={newGoalDescription}
+                        onChange={(e) => setNewGoalDescription(e.target.value)}
+                        rows={3}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="goal-due-date" className="text-sm font-medium">
+                        Due Date (optional)
+                      </label>
+                      <input
+                        id="goal-due-date"
+                        type="date"
+                        className="w-full border rounded-md px-3 py-2 text-sm"
+                        value={newGoalDueDate ? newGoalDueDate.toISOString().split('T')[0] : ""}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            setNewGoalDueDate(new Date(e.target.value));
+                          } else {
+                            setNewGoalDueDate(undefined);
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex gap-3 mt-4">
+                    <Button
+                      className="flex-1"
+                      style={{ backgroundColor: "#D50032", color: 'white' }}
+                      onClick={handleCreateGoal}
+                      disabled={!newGoalTitle.trim() || isCreatingGoal}
+                    >
+                      {isCreatingGoal ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Creating...
+                        </>
+                      ) : (
+                        'Create Goal'
+                      )}
+                    </Button>
+                    <Button
+                      className="flex-1"
+                      style={{ backgroundColor: "#0033A0", color: 'white' }}
+                      onClick={() => {
+                        setShowGoalDialog(false);
+                        setNewGoalTitle("");
+                        setNewGoalDescription("");
+                        setNewGoalDueDate(undefined);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </DialogContent>
+              </Dialog>
+              
+              {/* Edit Goal Dialog */}
+              <Dialog open={!!editingGoal} onOpenChange={(open) => !open && setEditingGoal(null)}>
+                <DialogContent className="bg-white [&>button]:hidden">
+                  <DialogHeader>
+                    <DialogTitle style={{ color: "#D50032" }}>Edit Goal</DialogTitle>
+                    <DialogDescription>
+                      Update your goal details.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4 py-4">
+                    <div className="space-y-2">
+                      <label htmlFor="edit-goal-title" className="text-sm font-medium">
+                        Goal Title *
+                      </label>
+                      <Input
+                        id="edit-goal-title"
+                        placeholder="e.g., Run 5K, Bench 225lbs, Lose 10lbs"
+                        value={editGoalTitle}
+                        onChange={(e) => setEditGoalTitle(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="edit-goal-description" className="text-sm font-medium">
+                        Description (optional)
+                      </label>
+                      <Textarea
+                        id="edit-goal-description"
+                        placeholder="Add more details about your goal..."
+                        value={editGoalDescription}
+                        onChange={(e) => setEditGoalDescription(e.target.value)}
+                        rows={3}
+                      />
+                    </div>
             <div className="space-y-2">
-              <div className="flex items-center gap-2 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                <div className="w-2 h-2 rounded-full bg-yellow-500"></div>
-                <p className="text-gray-700">Leg day scheduled for tomorrow at 6:00 AM</p>
-              </div>
-              <div className="flex items-center gap-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                <div className="w-2 h-2 rounded-full" style={{ backgroundColor: '#0033A0' }}></div>
-                <p className="text-gray-700">Don't forget post-workout protein shake</p>
-              </div>
+                      <label htmlFor="edit-goal-due-date" className="text-sm font-medium">
+                        Due Date (optional)
+                      </label>
+                      <input
+                        id="edit-goal-due-date"
+                        type="date"
+                        className="w-full border rounded-md px-3 py-2 text-sm"
+                        value={editGoalDueDate ? editGoalDueDate.toISOString().split('T')[0] : ""}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            setEditGoalDueDate(new Date(e.target.value));
+                          } else {
+                            setEditGoalDueDate(undefined);
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex gap-3 mt-4">
+                    <Button
+                      className="flex-1"
+                      style={{ backgroundColor: "#D50032", color: 'white' }}
+                      onClick={handleUpdateGoal}
+                      disabled={!editGoalTitle.trim() || isUpdatingGoal}
+                    >
+                      {isUpdatingGoal ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Updating...
+                        </>
+                      ) : (
+                        'Update Goal'
+                      )}
+                    </Button>
+                    <Button
+                      className="flex-1"
+                      style={{ backgroundColor: "#0033A0", color: 'white' }}
+                      onClick={() => {
+                        setEditingGoal(null);
+                        setEditGoalTitle("");
+                        setEditGoalDescription("");
+                        setEditGoalDueDate(undefined);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </DialogContent>
+              </Dialog>
             </div>
+            
+            {loadingGoals ? (
+              <div className="flex items-center gap-2 text-gray-500 p-3">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <p>Loading goals...</p>
+              </div>
+            ) : goals.length === 0 ? (
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg text-center">
+                <Target className="w-8 h-8 mx-auto mb-2 text-gray-400" />
+                <p className="text-gray-600 text-sm mb-2">No goals yet</p>
+                <p className="text-gray-500 text-xs">Create your first goal to start tracking your progress!</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {goals.map((goal) => (
+                  <div
+                    key={goal.id}
+                    className={`flex items-start gap-3 p-3 border rounded-lg transition-colors ${
+                      goal.completed
+                        ? 'bg-green-50 border-green-200'
+                        : 'bg-white border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    <button
+                      onClick={() => handleToggleGoal(goal.id, goal.completed)}
+                      className={`mt-0.5 flex-shrink-0 w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${
+                        goal.completed
+                          ? 'bg-green-500 border-green-500'
+                          : 'border-gray-300 hover:border-green-400'
+                      }`}
+                      aria-label={goal.completed ? 'Mark as incomplete' : 'Mark as complete'}
+                    >
+                      {goal.completed && <Check className="w-3 h-3 text-white" />}
+                    </button>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p
+                          className={`text-gray-700 flex-1 ${
+                            goal.completed ? 'line-through text-gray-500' : ''
+                          }`}
+                        >
+                          {goal.title}
+                        </p>
+                        {goal.description && (
+                          <button
+                            onClick={() => toggleDescription(goal.id)}
+                            className="flex-shrink-0 p-1 text-gray-400 hover:text-gray-600 transition-colors"
+                            aria-label={expandedDescriptions.has(goal.id) ? 'Hide description' : 'Show description'}
+                          >
+                            {expandedDescriptions.has(goal.id) ? (
+                              <ChevronDown className="w-4 h-4" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                      {goal.description && expandedDescriptions.has(goal.id) && (
+                        <p
+                          className={`text-sm mt-2 ${
+                            goal.completed ? 'text-gray-400' : 'text-gray-600'
+                          }`}
+                        >
+                          {goal.description}
+                        </p>
+                      )}
+                      {goal.dueDate && !goal.completed && (() => {
+                        const dueStatus = getDueDateStatus(goal.dueDate);
+                        if (!dueStatus) return null;
+                        const dueDate = normalizeDate(goal.dueDate);
+                        return (
+                          <div className="mt-2 flex items-center gap-2">
+                            <CalendarIcon className={`w-3 h-3 ${
+                              dueStatus.status === 'overdue' ? 'text-red-500' :
+                              dueStatus.status === 'today' ? 'text-orange-500' :
+                              dueStatus.status === 'soon' ? 'text-yellow-500' :
+                              'text-gray-500'
+                            }`} />
+                            <span className={`text-xs ${
+                              dueStatus.status === 'overdue' ? 'text-red-600 font-medium' :
+                              dueStatus.status === 'today' ? 'text-orange-600 font-medium' :
+                              dueStatus.status === 'soon' ? 'text-yellow-600' :
+                              'text-gray-600'
+                            }`}>
+                              {dueStatus.status === 'overdue' && `Overdue by ${dueStatus.days} day${dueStatus.days !== 1 ? 's' : ''}`}
+                              {dueStatus.status === 'today' && 'Due today'}
+                              {dueStatus.status === 'soon' && `Due in ${dueStatus.days} day${dueStatus.days !== 1 ? 's' : ''}`}
+                              {dueStatus.status === 'upcoming' && dueDate && `Due ${dueDate.toLocaleDateString()}`}
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => handleEditGoal(goal)}
+                        className="flex-shrink-0 p-1 text-gray-400 hover:text-blue-500 transition-colors"
+                        aria-label="Edit goal"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteGoal(goal.id)}
+                        className="flex-shrink-0 p-1 text-gray-400 hover:text-red-500 transition-colors"
+                        aria-label="Delete goal"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+            )}
           </div>
 
           <Separator className="my-6" />
@@ -384,7 +833,7 @@ export default function DashboardPage() {
                       <Badge variant="outline" style={{ borderColor: '#D50032', color: '#D50032' }}>
                         {item.durationLabel}
                       </Badge>
-                    </div>
+                </div>
                   ))}
                 </div>
               ) : (
