@@ -23,17 +23,14 @@ export async function signInWithGoogle() {
 
   try {
     const result = await signInWithPopup(auth, provider);
-
     const email =
       (result as any)?._tokenResponse?.email ||
       result.user?.email ||
       result.user?.providerData?.[0]?.email;
-
     if (!email) {
       await auth.signOut();
       return { ok: false, message: "Unable to retrieve email." };
     }
-
     // UIC only
     const allowed =
       email.endsWith("@uic.edu") || email.endsWith("@uicmail.uic.edu");
@@ -43,18 +40,13 @@ export async function signInWithGoogle() {
       return { ok: false, message: "Only UIC emails are allowed." };
     }
 
-    const methods = await fetchSignInMethodsForEmail(auth, email);
-    const needsLink = methods.includes("password");
-
     return {
       ok: true,
-      needsLink,
-      email,
+      email,  
       user: result.user
     };
 
   } catch (err: any) {
-    // Convert Firebase errors silently
     let msg = "Google login failed.";
 
     if (err?.code === "auth/popup-closed-by-user") {
@@ -64,77 +56,61 @@ export async function signInWithGoogle() {
       msg = "Another login attempt is already in progress.";
     }
 
-    return { ok: false, message: msg || ""};
+    return { ok: false, message: msg };
   }
 }
 
+// legacy log in options
+
+// export async function signUp(email: string, password: string) {
+//   const allowed =
+//     email.endsWith("@uic.edu") || email.endsWith("@uicmail.uic.edu");
+
+//   if (!allowed) {
+//     throw new Error("You must use a UIC email address to register.");
+//   }
+//   const methods = await fetchSignInMethodsForEmail(auth, email);
+//   if (methods.includes("google.com"))
+//   {
+//     throw Error("Google account exists. Please use Google sign in.")
+//   }
+//   if (methods.includes("password"))
+//   {
+//     throw Error("Account with password exists. Please log in instead.")
+//   }
+//   const cred = await createUserWithEmailAndPassword(auth, email, password);
+//   return cred.user;
+// }
 
 
-// ------------------------------------------------------
-// EMAIL + PASSWORD SIGN-UP
-// ------------------------------------------------------
-export async function signUp(email: string, password: string) {
-  const allowed =
-    email.endsWith("@uic.edu") || email.endsWith("@uicmail.uic.edu");
+// export async function signIn(email: string, password: string) {
+//   const allowed =
+//     email.endsWith("@uic.edu") || email.endsWith("@uicmail.uic.edu");
 
-  if (!allowed) {
-    throw new Error("You must use a UIC email address to register.");
-  }
+//   if (!allowed) {
+//     throw new Error("You must log in with a UIC email.");
+//   }
+//   const methods = await fetchSignInMethodsForEmail(auth, email);
 
-  const cred = await createUserWithEmailAndPassword(auth, email, password);
-  return cred.user;
-}
+//   // Account exists but only has Google provider
+//   if (methods.length > 0 && !methods.includes("password")) {
+//     return {
+//       googleOnly: true,
+//       email,
+//       user: null
+//     };
+//   }
 
-// ------------------------------------------------------
-// EMAIL + PASSWORD LOGIN
-// ------------------------------------------------------
-export async function signIn(email: string, password: string) {
-  const allowed =
-    email.endsWith("@uic.edu") || email.endsWith("@uicmail.uic.edu");
+//   const cred = await signInWithEmailAndPassword(auth, email, password);
 
-  if (!allowed) {
-    throw new Error("You must log in with a UIC email.");
-  }
+//   return {
+//     googleOnly: false,
+//     email,
+//     user: cred.user
+//   };
+// }
 
-  const methods = await fetchSignInMethodsForEmail(auth, email);
 
-  // Account exists but only has Google provider
-  if (methods.length > 0 && !methods.includes("password")) {
-    return {
-      googleOnly: true,
-      email,
-      user: null
-    };
-  }
-
-  const cred = await signInWithEmailAndPassword(auth, email, password);
-
-  return {
-    googleOnly: false,
-    email,
-    user: cred.user
-  };
-}
-
-// ------------------------------------------------------
-// LINK GOOGLE ACCOUNT TO EXISTING PASSWORD ACCOUNT
-// ------------------------------------------------------
-export async function linkGoogleToPasswordAccount(
-  email: string,
-  password: string
-) {
-  if (!auth.currentUser) {
-    throw new Error("Not signed in with Google.");
-  }
-
-  const credential = EmailAuthProvider.credential(email, password);
-
-  return await linkWithCredential(auth.currentUser, credential);
-}
-
-// ------------------------------------------------------
-// SIGN OUT
-// ------------------------------------------------------
 export async function signOut() {
   if (!auth.currentUser) return;
 
@@ -144,9 +120,7 @@ export async function signOut() {
   auth.updateCurrentUser(null);
 }
 
-// ------------------------------------------------------
-// RETURN CURRENT UID OR NULL
-// ------------------------------------------------------
+
 export function requireUid(): string | null {
   return auth.currentUser?.uid ?? null;
 }
