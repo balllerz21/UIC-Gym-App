@@ -22,6 +22,16 @@ export default function EditWorkoutsPage() {
     load();
   }, []);
 
+  // Helper to preview other exercises
+  function previewExerciseNames(exercises: any[] = []) {
+    if (!exercises || exercises.length <= 1) return null;
+
+    return exercises
+      .slice(1) // skip main speech-to-text exercise
+      .map((ex) => ex.name)
+      .join(" • ");
+  }
+
   return (
     <div className="max-w-4xl mx-auto p-6">
       <h1
@@ -47,8 +57,23 @@ export default function EditWorkoutsPage() {
                 >
                   <Activity className="w-5 h-5 text-white" />
                 </div>
-                <div>
-                  <p className="font-semibold text-gray-700">
+
+                {/* ⭐ LEFT SIDE TEXT GROUP */}
+                <div className="flex flex-col">
+                  {/* Main STT exercise string */}
+                  <p className="font-semibold text-gray-800 text-lg">
+                    {w.exercises?.[0]?.name || "Untitled Workout"}
+                  </p>
+
+                  {/* Preview of other exercises */}
+                  {previewExerciseNames(w.exercises) && (
+                    <p className="text-sm text-gray-500 truncate max-w-xs">
+                      {previewExerciseNames(w.exercises)}
+                    </p>
+                  )}
+
+                  {/* Date */}
+                  <p className="text-sm text-gray-600 mt-1">
                     {typeof w.date === "string"
                       ? w.date
                       : w.date?.toDate().toLocaleDateString()}
@@ -66,6 +91,7 @@ export default function EditWorkoutsPage() {
           ))}
         </div>
       )}
+
       <Button
         className="w-full h-12 rounded-lg"
         style={{ backgroundColor: "#0033A0", color: "white" }}
