@@ -250,9 +250,6 @@ export default function CreateAccountPage() {
   const [email, setEmail] = useState("");
   const [googleUser, setGoogleUser] = useState<any>(null);
 
-  // -------------------------------
-  // STEP 1 → Press Google button
-  // -------------------------------
   async function handleGoogleSignup() {
     setLoading(true);
     setError("");
@@ -274,9 +271,6 @@ export default function CreateAccountPage() {
     setConfirmMode(true);
   }
 
-  // -------------------------------
-  // STEP 2 → Confirm + finalize
-  // -------------------------------
   async function handleConfirm() {
     setLoading(true);
     setError("");

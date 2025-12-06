@@ -101,7 +101,8 @@ function normalizeDate(d: any): Date {
   if (!d) return new Date(0);
   if (typeof d.toDate === "function") return d.toDate();
   if (d instanceof Date) return d;
-  if (typeof d === "string") return new Date(d);
+  if (typeof d === "string") return new Date(d + "T00:00:00");
+
   return new Date(d);
 }
 
@@ -137,25 +138,55 @@ export async function getWorkoutsThisWeek() {
   return list.filter(w => normalizeDate(w.date) >= cutoff).length;
 }
 
+
 export async function getWeeklySummary() {
   const uid = requireUid();
+  if (!uid) return [];
 
   const now = new Date();
   const cutoff = new Date();
   cutoff.setDate(now.getDate() - 7);
-  if (!uid) return [];
+
   const snap = await getDocs(workoutsCol(uid));
   const list = safeDocsMap(snap) as WorkoutDoc[];
 
-  const filtered = list.filter(w => normalizeDate(w.date) >= cutoff);
+  const filtered = list.filter(w => {
+    if (!w.date) return false;
 
-  return filtered.map(w => ({
-    id: w.id,
-    name: w.name ?? "Workout",
-    date: w.date,        
-    duration: w.duration,
-  }));
+    let d = w.date;
+    if (d?.toDate) d = d.toDate();
+    else if (typeof d === "string") d = new Date(d);
+
+    return d >= cutoff;
+  });
+
+  filtered.sort((a, b) => {
+    const da = a.date?.toDate ? a.date.toDate() : new Date(a.date);
+    const db = b.date?.toDate ? b.date.toDate() : new Date(b.date);
+    return db.getTime() - da.getTime();
+  });
+
+  return filtered.map(w => {
+    // parse first exercise if available
+    let parsedName = "Workout";
+    if (w.exercises?.length > 0) {
+      const first = w.exercises[0];
+      const raw = first.rawText ?? first.name ?? "";
+      parsedName = parseExerciseString(raw).name;
+    }
+
+    return {
+      id: w.id,
+      date: w.date?.toDate ? w.date.toDate() : new Date(w.date),
+      duration: w.duration ?? "--",
+      name: parsedName,
+      exercises: w.exercises || [],
+    };
+  });
 }
+
+
+
 
 
 export async function getWorkoutStreak() {

@@ -1,6 +1,4 @@
-
 'use client';
-
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -9,16 +7,16 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Mic, MessageSquare, Calendar as CalendarIcon, Flame, Activity, ChevronDown, Loader2, Target, Plus, Check, Trash2, ChevronRight, Edit2, Dumbbell } from "lucide-react";
+import { Mic, MessageSquare, Calendar, Flame, Activity, ChevronDown, Loader2, Target, Plus, Check, Trash2, ChevronRight, Edit2, Dumbbell } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import ProfileDropdown from "@/components/ProfileDropdown";
 import { onAuthChanged } from "@/app/utils/auth";
 import type { User as FirebaseUser } from "firebase/auth";
-import { fetchWorkouts } from "@/app/utils/workouts";
 import { collection, query, where, orderBy, onSnapshot } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
 import { fetchGoals, createGoal, updateGoal, deleteGoal, type Goal } from "@/app/utils/goals";
+import { fetchWorkouts, getWeeklySummary } from "@/app/utils/workouts";
 
 type NormalizedWorkout = {
   id?: string;
@@ -35,14 +33,6 @@ type NormalizedWorkout = {
   workoutType?: string;
   [key: string]: any;
 };
-
-type WeeklySummaryItem = {
-  id: string;
-  label: string;
-  name: string;
-  durationLabel: string;
-};
-
 export default function DashboardPage() {
   const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [workoutStats, setWorkoutStats] = useState({
@@ -50,8 +40,10 @@ export default function DashboardPage() {
     workoutsThisWeek: 0,
     currentStreak: 0,
   });
-  const [recentWorkout, setRecentWorkout] = useState<NormalizedWorkout | null>(null);
-  const [weeklySummary, setWeeklySummary] = useState<WeeklySummaryItem[]>([]);
+  const [recentWorkout, setRecentWorkout] = useState<NormalizedWorkout | null>(
+    null
+  );
+  const [weeklySummary, setWeeklySummary] = useState<any[]>([]);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loadingGoals, setLoadingGoals] = useState(true);
@@ -67,41 +59,34 @@ export default function DashboardPage() {
   const [editGoalDueDate, setEditGoalDueDate] = useState<Date | undefined>(undefined);
   const [isUpdatingGoal, setIsUpdatingGoal] = useState(false);
   const router = useRouter();
-
+  // ---------------------------
+  // FIXED normalizeDate
+  // ---------------------------
   const normalizeDate = (value: any): Date | null => {
     if (!value) return null;
-    try {
-      if (value.toDate) {
-        const date = value.toDate();
-        return isNaN(date.getTime()) ? null : date;
-      }
-      if (value instanceof Date) {
-        return isNaN(value.getTime()) ? null : value;
-      }
-      const date = new Date(value);
-      return isNaN(date.getTime()) ? null : date;
-    } catch {
-      return null;
+    if (typeof value.toDate === "function") return value.toDate();
+    if (value instanceof Date) return value;
+    if (typeof value === "string") {
+      return new Date(value + "T00:00:00");
     }
+    const d = new Date(value);
+    return isNaN(d.getTime()) ? null : d;
   };
-
   const formatWorkoutName = (workout: NormalizedWorkout | null) => {
     if (!workout) return "Workout";
     const baseName =
       workout.name ||
       workout.title ||
       workout.workoutType ||
-      (workout.exercises && workout.exercises[0]?.name);
+      workout.exercises?.[0]?.name;
     if (!baseName) return "Workout";
     return baseName.charAt(0).toUpperCase() + baseName.slice(1);
   };
-
   const formatDuration = (duration?: number | string) => {
-    if (duration === undefined || duration === null || duration === "") return "--";
+    if (duration == null || duration === "") return "--";
     if (typeof duration === "number") return `${duration} min`;
     return duration;
   };
-
   const formatDateLabel = (date?: Date) => {
     if (!date) return "";
     return date.toLocaleDateString(undefined, {
@@ -110,7 +95,6 @@ export default function DashboardPage() {
       year: "numeric",
     });
   };
-
   const formatDateForPicker = (date?: Date) => {
     if (!date) return "";
     return date.toLocaleDateString(undefined, {
@@ -121,6 +105,9 @@ export default function DashboardPage() {
   };
 
   // Protect route - redirect to login if not authenticated
+  // ------------------------------------
+  // AUTH + DASHBOARD LOAD
+  // ------------------------------------
   useEffect(() => {
     let isMounted = true;
 
@@ -129,9 +116,7 @@ export default function DashboardPage() {
         router.replace("/");
         return;
       }
-
       setLoadingDashboard(true);
-
       try {
         // Load workouts and goals in parallel
         const [workouts, userGoals] = await Promise.all([
@@ -140,66 +125,73 @@ export default function DashboardPage() {
         ]);
         
         if (!isMounted) return;
-
         // Set goals
         setGoals(userGoals);
         setLoadingGoals(false);
 
+        // Normalize workouts safely
         const normalized = (workouts as any[])
-          .map((workout) => {
-            const workoutDate = normalizeDate(workout?.date);
+          .map((workout: any) => {
+            if (!workout) return null;
+            const workoutDate = normalizeDate(workout.date);
             if (!workoutDate) return null;
             return { ...workout, workoutDate } as NormalizedWorkout;
           })
-          .filter((workout): workout is NormalizedWorkout => Boolean(workout))
-          .sort((a, b) => b.workoutDate.getTime() - a.workoutDate.getTime());
-
+          .filter(Boolean)
+          .sort((a: any, b: any) => {
+            if (!a || !b) return 0;
+            return b.workoutDate.getTime() - a.workoutDate.getTime();
+          });
+        // -------- Week calculations --------
         const now = new Date();
         const startOfWeek = new Date(now);
         startOfWeek.setDate(now.getDate() - now.getDay());
         startOfWeek.setHours(0, 0, 0, 0);
-
         const workoutsThisWeek = normalized.filter(
-          (workout) => workout.workoutDate >= startOfWeek
+          (w:any) => w.workoutDate >= startOfWeek
         ).length;
-
+        // -------- Streak Calculation --------
         let streak = 0;
         if (normalized.length > 0) {
           const today = new Date();
           today.setHours(0, 0, 0, 0);
           let checkDate = new Date(today);
-
           for (const workout of normalized) {
-            const workoutDate = new Date(workout.workoutDate);
-            workoutDate.setHours(0, 0, 0, 0);
-
-            if (workoutDate.getTime() === checkDate.getTime()) {
+            if (!workout) continue;
+            const wd = new Date(workout.workoutDate);
+            wd.setHours(0, 0, 0, 0);
+            if (wd.getTime() === checkDate.getTime()) {
               streak++;
               checkDate.setDate(checkDate.getDate() - 1);
-            } else if (workoutDate.getTime() < checkDate.getTime()) {
+            } else if (wd.getTime() < checkDate.getTime()) {
               break;
             }
           }
         }
-
         setWorkoutStats({
           totalWorkouts: normalized.length,
           workoutsThisWeek,
           currentStreak: streak,
         });
-
         setRecentWorkout(normalized[0] || null);
-
-        const summary = normalized.slice(0, 4).map((workout, index) => ({
-          id: workout.id || `workout-${index}`,
-          label: workout.workoutDate.toLocaleDateString(undefined, { weekday: "long" }),
-          name: formatWorkoutName(workout),
-          durationLabel: formatDuration(workout.duration),
-        }));
-
-        setWeeklySummary(summary);
-      } catch (error) {
-        console.error("Error loading dashboard data:", error);
+        // -------- Weekly Summary --------
+        const backendSummary = (await getWeeklySummary()) ?? [];
+        const formatted = backendSummary
+          .filter(Boolean)
+          .map((w: any) => {
+            const d = normalizeDate(w.date) ?? new Date(0);
+            return {
+              id: w.id,
+              dateObj: d,
+              label: d.toLocaleDateString(undefined, { weekday: "long" }),
+              name: w.exercises?.[0]?.name || w.name || "Workout",
+              durationLabel: formatDuration(w.duration),
+              exercises: w.exercises || [],
+            };
+          });
+        setWeeklySummary(formatted);
+      } catch (err) {
+        console.error("Dashboard load error:", err);
         if (isMounted) {
           setWorkoutStats({
             totalWorkouts: 0,
@@ -212,22 +204,17 @@ export default function DashboardPage() {
           setLoadingGoals(false);
         }
       } finally {
-        if (isMounted) {
-          setLoadingDashboard(false);
-        }
+        if (isMounted) setLoadingDashboard(false);
       }
     });
-
     return () => {
       isMounted = false;
       unsubscribe();
     };
   }, [router]);
-
   const handleNavigate = (page: string) => {
     router.push(`/${page}`);
   };
-
   const handleCreateGoal = async () => {
     if (!newGoalTitle.trim()) return;
     
@@ -252,7 +239,6 @@ export default function DashboardPage() {
       setIsCreatingGoal(false);
     }
   };
-
   const handleEditGoal = (goal: Goal) => {
     setEditingGoal(goal);
     setEditGoalTitle(goal.title);
@@ -260,7 +246,6 @@ export default function DashboardPage() {
     const dueDate = normalizeDate(goal.dueDate);
     setEditGoalDueDate(dueDate || undefined);
   };
-
   const handleUpdateGoal = async () => {
     if (!editingGoal || !editGoalTitle.trim()) return;
     
@@ -289,7 +274,6 @@ export default function DashboardPage() {
       setIsUpdatingGoal(false);
     }
   };
-
   const getDueDateStatus = (dueDate: any) => {
     if (!dueDate) return null;
     const date = normalizeDate(dueDate);
@@ -308,7 +292,6 @@ export default function DashboardPage() {
     if (diffDays <= 3) return { status: 'soon', days: diffDays };
     return { status: 'upcoming', days: diffDays };
   };
-
   const handleToggleGoal = async (goalId: string, currentCompleted: boolean) => {
     try {
       await updateGoal(goalId, { completed: !currentCompleted });
@@ -320,7 +303,6 @@ export default function DashboardPage() {
       alert("Failed to update goal. Please try again.");
     }
   };
-
   const handleDeleteGoal = async (goalId: string) => {
     if (!confirm("Are you sure you want to delete this goal?")) return;
     
@@ -338,7 +320,6 @@ export default function DashboardPage() {
       alert("Failed to delete goal. Please try again.");
     }
   };
-
   const toggleDescription = (goalId: string) => {
     setExpandedDescriptions(prev => {
       const newSet = new Set(prev);
@@ -351,166 +332,207 @@ export default function DashboardPage() {
     });
   };
 
+  // ------------------------------------
+  // UI STARTS HERE
+  // ------------------------------------
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white border-b-2 shadow-sm" style={{ borderBottomColor: '#D50032' }}>
+      {/* HEADER */}
+      <header
+        className="bg-white border-b-2 shadow-sm"
+        style={{ borderBottomColor: "#D50032" }}
+      >
         <div className="max-w-7xl mx-auto px-8 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#D50032' }}>
+            <div
+              className="w-10 h-10 rounded-lg flex items-center justify-center"
+              style={{ backgroundColor: "#D50032" }}
+            >
               <Activity className="w-6 h-6 text-white" />
             </div>
-            <h1 style={{ color: '#D50032' }}>UIC Gym Tracker</h1>
+            <h1 style={{ color: "#D50032" }}>UIC Gym Tracker</h1>
           </div>
           <ProfileDropdown />
         </div>
       </header>
-
-      {/* Main Content */}
+      {/* MAIN CONTENT */}
       <main className="max-w-7xl mx-auto px-8 py-8">
+        {/* ACTION BUTTONS */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-          {/* Action Buttons */}
+          {/* VOICE LOG */}
           <Card
             className="p-8 cursor-pointer transition-all hover:shadow-lg hover:-translate-y-1 border-2"
-            style={{ borderColor: '#D50032' }}
-            onClick={() => handleNavigate('log-workout')}
+            style={{ borderColor: "#D50032" }}
+            onClick={() => handleNavigate("log-workout")}
           >
             <div className="flex flex-col items-center text-center space-y-4">
-              <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ backgroundColor: '#D50032' }}>
+              <div
+                className="w-16 h-16 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: "#D50032" }}
+              >
                 <Mic className="w-8 h-8 text-white" />
               </div>
-              <h3 style={{ color: '#D50032' }}>Speech-to-Text Workout Log</h3>
-              <p className="text-gray-600">Record your workouts with voice commands</p>
+              <h3 style={{ color: "#D50032" }}>Speech-to-Text Workout Log</h3>
+              <p className="text-gray-600">
+                Record your workouts with voice commands
+              </p>
             </div>
           </Card>
-
+          {/* AI Assistant */}
           <Card
             className="p-8 cursor-pointer transition-all hover:shadow-lg hover:-translate-y-1 border-2"
-            style={{ borderColor: '#0033A0' }}
-            onClick={() => handleNavigate('ai-recommendations')}
+            style={{ borderColor: "#0033A0" }}
+            onClick={() => handleNavigate("ai-recommendations")}
           >
             <div className="flex flex-col items-center text-center space-y-4">
-              <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ backgroundColor: '#0033A0' }}>
+              <div
+                className="w-16 h-16 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: "#0033A0" }}
+              >
                 <MessageSquare className="w-8 h-8 text-white" />
               </div>
-              <h3 style={{ color: '#0033A0' }}>AI Workout Assistant</h3>
+              <h3 style={{ color: "#0033A0" }}>AI Workout Assistant</h3>
               <p className="text-gray-600">Get personalized training advice</p>
             </div>
           </Card>
-
+          {/* Calendar */}
           <Card
             className="p-8 cursor-pointer transition-all hover:shadow-lg hover:-translate-y-1 border-2"
-            style={{ borderColor: '#D50032' }}
-            onClick={() => handleNavigate('calendar')}
+            style={{ borderColor: "#D50032" }}
+            onClick={() => handleNavigate("calendar")}
           >
             <div className="flex flex-col items-center text-center space-y-4">
-              <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ backgroundColor: '#D50032' }}>
-                <CalendarIcon className="w-8 h-8 text-white" />
+              <div
+                className="w-16 h-16 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: "#D50032" }}
+              >
+                <Calendar className="w-8 h-8 text-white" />
               </div>
-              <h3 style={{ color: '#D50032' }}>Calendar & Events</h3>
-              <p className="text-gray-600">Schedule and track your training</p>
+              <h3 style={{ color: "#D50032" }}>Calendar & Events</h3>
+              <p className="text-gray-600">
+                Schedule and track your training
+              </p>
             </div>
           </Card>
         </div>
-
-        {/* Stats & Info Panel */}
+        {/* STATS CARD */}
         <Card className="p-6 shadow-md">
-          <h2 className="mb-6" style={{ color: '#D50032' }}>Stats & Progress</h2>
-          
+          <h2 className="mb-6" style={{ color: "#D50032" }}>
+            Stats & Progress
+          </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-            {/* Streak Counter */}
-            <div className="flex items-center gap-4 p-4 bg-red-50 rounded-lg transition-transform duration-200 hover:-translate-y-1 hover:shadow-lg">
-              <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ backgroundColor: '#D50032' }}>
+            {/* STREAK */}
+            <div className="flex items-center gap-4 p-4 bg-red-50 rounded-lg hover:-translate-y-1 hover:shadow-lg transition">
+              <div
+                className="w-12 h-12 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: "#D50032" }}
+              >
                 <Flame className="w-6 h-6 text-white" />
               </div>
               <div>
                 <p className="text-gray-600">Current Streak</p>
-                <p className="text-2xl" style={{ color: '#D50032' }}>
+                <p className="text-2xl" style={{ color: "#D50032" }}>
                   {loadingDashboard
                     ? "--"
-                    : `${workoutStats.currentStreak} ${workoutStats.currentStreak === 1 ? "Day" : "Days"}`}
+                    : `${workoutStats.currentStreak} ${
+                        workoutStats.currentStreak === 1 ? "Day" : "Days"
+                      }`}
                 </p>
               </div>
             </div>
 
             {/* Workouts This Week */}
             <div className="flex items-center gap-4 p-4 bg-blue-50 rounded-lg transition-transform duration-200 hover:-translate-y-1 hover:shadow-lg">
-              <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ backgroundColor: '#0033A0' }}>
-                <Dumbbell className="w-6 h-6 text-white" />
+              <div
+                className="w-12 h-12 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: "#0033A0" }}
+              >
+                <Activity className="w-6 h-6 text-white" />
               </div>
               <div>
                 <p className="text-gray-600">This Week</p>
-                <p className="text-2xl" style={{ color: '#0033A0' }}>
-                  {loadingDashboard ? "--" : `${workoutStats.workoutsThisWeek} Workouts`}
+                <p className="text-2xl" style={{ color: "#0033A0" }}>
+                  {loadingDashboard
+                    ? "--"
+                    : `${workoutStats.workoutsThisWeek} Workouts`}
                 </p>
               </div>
             </div>
-
-            {/* Total Logged */}
-            <div className="flex items-center gap-4 p-4 bg-gray-100 rounded-lg transition-transform duration-200 hover:-translate-y-1 hover:shadow-lg">
+            {/* TOTAL */}
+            <div className="flex items-center gap-4 p-4 bg-gray-100 rounded-lg hover:-translate-y-1 hover:shadow-lg transition">
               <div className="w-12 h-12 rounded-full flex items-center justify-center bg-gray-700">
                 <Activity className="w-6 h-6 text-white" />
               </div>
               <div>
                 <p className="text-gray-600">Total Logged</p>
                 <p className="text-2xl text-gray-700">
-                  {loadingDashboard ? "--" : `${workoutStats.totalWorkouts} Workouts`}
+                  {loadingDashboard ? "--" : workoutStats.totalWorkouts}
                 </p>
               </div>
             </div>
           </div>
-
           <Separator className="my-6" />
 
-          {/* Recent Workout Summary */}
+          {/* RECENT WORKOUT */}
           <div className="mb-6">
-            <h3 className="mb-3" style={{ color: '#0033A0' }}>Recent Workout</h3>
-            {loadingDashboard ? (
-              <div className="bg-white border rounded-lg p-4">
+            <h3 className="mb-3" style={{ color: "#0033A0" }}>
+              Recent Workout
+            </h3>
+
+            <div className="bg-white border rounded-lg p-4">
+              {loadingDashboard ? (
                 <div className="flex items-center gap-2 text-gray-500">
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <p>Loading recent workout...</p>
                 </div>
-              </div>
-            ) : recentWorkout ? (
-              <div className="bg-white border rounded-lg p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-gray-900">{formatWorkoutName(recentWorkout)}</p>
-                  <Badge style={{ backgroundColor: '#D50032', color: 'white' }}>Logged</Badge>
-                </div>
-                <p className="text-gray-600 text-sm mb-2">
-                  {formatDateLabel(recentWorkout.workoutDate)} • {formatDuration(recentWorkout.duration)}
+              ) : recentWorkout ? (
+                <>
+                  <div className="flex items-center justify-between mb-2">
+                    <p className="text-gray-900">
+                      {formatWorkoutName(recentWorkout)}
+                    </p>
+                    <Badge
+                      style={{ backgroundColor: "#D50032", color: "white" }}
+                    >
+                      Logged
+                    </Badge>
+                  </div>
+
+                  <p className="text-gray-600 text-sm mb-2">
+                    {formatDateLabel(recentWorkout.workoutDate)} •{" "}
+                    {formatDuration(recentWorkout.duration)}
+                  </p>
+
+                  <div className="space-y-1 text-sm text-gray-700">
+                    {recentWorkout.exercises?.slice(0, 3).map((exercise, idx) => (
+                      <p key={idx}>
+                        • {exercise.name || "Exercise"}{" "}
+                        {exercise.sets ? `${exercise.sets} sets` : ""}{" "}
+                        {exercise.reps ? `× ${exercise.reps}` : ""}{" "}
+                        {exercise.weight ? `@ ${exercise.weight}` : ""}
+                      </p>
+                    ))}
+
+                    {recentWorkout.exercises?.length === 0 && (
+                      <p className="text-gray-500">No exercises logged.</p>
+                    )}
+
+                    {recentWorkout.exercises &&
+                      recentWorkout.exercises.length > 3 && (
+                        <p className="text-xs text-gray-500">
+                          +{recentWorkout.exercises.length - 3} more exercises
+                        </p>
+                      )}
+                  </div>
+                </>
+              ) : (
+                <p className="text-gray-500 text-sm">
+                  Log your first workout to see it here.
                 </p>
-                <div className="space-y-1 text-sm text-gray-700">
-                  {recentWorkout.exercises?.slice(0, 3).map((exercise, idx) => (
-                    <p key={idx}>
-                      • {exercise.name || "Exercise"}{" "}
-                      {exercise.sets ? `${exercise.sets} sets` : ""}{" "}
-                      {exercise.reps ? `× ${exercise.reps} reps` : ""}{" "}
-                      {exercise.weight ? `@ ${exercise.weight}` : ""}
-                    </p>
-                  ))}
-                  {recentWorkout.exercises && recentWorkout.exercises.length === 0 && (
-                    <p className="text-gray-500">No exercises logged for this workout.</p>
-                  )}
-                  {recentWorkout.exercises && recentWorkout.exercises.length > 3 && (
-                    <p className="text-xs text-gray-500">
-                      +{recentWorkout.exercises.length - 3} more exercises
-                    </p>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg text-center">
-                <Dumbbell className="w-8 h-8 mx-auto mb-2 text-gray-400" />
-                <p className="text-gray-600 text-sm mb-2">No workouts yet</p>
-                <p className="text-gray-500 text-xs">Log your first workout to see a summary here!</p>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-
           <Separator className="my-6" />
-
           {/* Goals */}
           <div className="mb-6">
             <div className="flex items-center justify-between mb-3">
@@ -770,7 +792,7 @@ export default function DashboardPage() {
                         const dueDate = normalizeDate(goal.dueDate);
                         return (
                           <div className="mt-2 flex items-center gap-2">
-                            <CalendarIcon className={`w-3 h-3 ${
+                            <Calendar className={`w-3 h-3 ${
                               dueStatus.status === 'overdue' ? 'text-red-500' :
                               dueStatus.status === 'today' ? 'text-orange-500' :
                               dueStatus.status === 'soon' ? 'text-yellow-500' :
@@ -812,14 +834,17 @@ export default function DashboardPage() {
             </div>
             )}
           </div>
-
           <Separator className="my-6" />
 
           {/* Weekly Summary */}
           <Collapsible open={weeklyOpen} onOpenChange={setWeeklyOpen}>
-            <CollapsibleTrigger className="flex items-center justify-between w-full p-3 hover:bg-gray-50 rounded-lg transition-colors">
-              <h3 style={{ color: '#0033A0' }}>Weekly Summary</h3>
-              <ChevronDown className={`w-5 h-5 transition-transform ${weeklyOpen ? 'rotate-180' : ''}`} style={{ color: '#0033A0' }} />
+            <CollapsibleTrigger className="flex items-center justify-between w-full p-3 hover:bg-gray-50 rounded-lg">
+              <h3 style={{ color: "#0033A0" }}>Weekly Summary</h3>
+              <ChevronDown
+                className={`w-5 h-5 transition-transform ${
+                  weeklyOpen ? "rotate-180" : ""
+                }`}
+              />
             </CollapsibleTrigger>
             <CollapsibleContent className="pt-4">
               {loadingDashboard ? (
@@ -830,17 +855,57 @@ export default function DashboardPage() {
               ) : weeklySummary.length > 0 ? (
                 <div className="space-y-3">
                   {weeklySummary.map((item) => (
-                    <div key={item.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                      <span className="text-gray-700">{item.label} - {item.name}</span>
-                      <Badge variant="outline" style={{ borderColor: '#D50032', color: '#D50032' }}>
-                        {item.durationLabel}
-                      </Badge>
-                </div>
+                    <div
+                      key={item.id}
+                      className="p-4 bg-gray-50 rounded-lg border"
+                    >
+                      {/* LABEL */}
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="font-medium text-gray-800">
+                          {item.label} — {item.name}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          style={{
+                            borderColor: "#D50032",
+                            color: "#D50032",
+                          }}
+                        >
+                          {item.durationLabel}
+                        </Badge>
+                      </div>
+
+                      {/* EXERCISES */}
+                      <div className="space-y-1 text-sm text-gray-700">
+                        {item.exercises && item.exercises.length > 0 ? (
+                          item.exercises
+                            .slice(0, 4)
+                            .map((ex: any, idx: number) => (
+                              <p key={idx}>
+                                • {ex.name || "Exercise"}{" "}
+                                {ex.sets ? `${ex.sets} sets` : ""}{" "}
+                                {ex.reps ? `× ${ex.reps}` : ""}{" "}
+                                {ex.weight && ex.weight !== "N/A"
+                                  ? `@ ${ex.weight}`
+                                  : ""}
+                              </p>
+                            ))
+                        ) : (
+                          <p className="text-gray-500">No exercises</p>
+                        )}
+
+                        {item.exercises && item.exercises.length > 4 && (
+                          <p className="text-xs text-gray-500">
+                            +{item.exercises.length - 4} more…
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   ))}
                 </div>
               ) : (
                 <p className="text-gray-500 text-sm p-3">
-                  No workouts logged yet this week. Start logging to build your summary!
+                  No workouts logged this week.
                 </p>
               )}
             </CollapsibleContent>
