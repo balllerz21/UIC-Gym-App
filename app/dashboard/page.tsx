@@ -95,6 +95,7 @@ export default function DashboardPage() {
       year: "numeric",
     });
   };
+
   const formatDateForPicker = (date?: Date) => {
     if (!date) return "";
     return date.toLocaleDateString(undefined, {
@@ -125,6 +126,7 @@ export default function DashboardPage() {
         ]);
         
         if (!isMounted) return;
+
         // Set goals
         setGoals(userGoals);
         setLoadingGoals(false);
@@ -215,6 +217,7 @@ export default function DashboardPage() {
   const handleNavigate = (page: string) => {
     router.push(`/${page}`);
   };
+
   const handleCreateGoal = async () => {
     if (!newGoalTitle.trim()) return;
     
@@ -441,8 +444,8 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            {/* Workouts This Week */}
-            <div className="flex items-center gap-4 p-4 bg-blue-50 rounded-lg transition-transform duration-200 hover:-translate-y-1 hover:shadow-lg">
+            {/* WEEK COUNT */}
+            <div className="flex items-center gap-4 p-4 bg-blue-50 rounded-lg hover:-translate-y-1 hover:shadow-lg transition">
               <div
                 className="w-12 h-12 rounded-full flex items-center justify-center"
                 style={{ backgroundColor: "#0033A0" }}
@@ -533,6 +536,7 @@ export default function DashboardPage() {
             </div>
           </div>
           <Separator className="my-6" />
+
           {/* Goals */}
           <div className="mb-6">
             <div className="flex items-center justify-between mb-3">
@@ -837,6 +841,7 @@ export default function DashboardPage() {
           <Separator className="my-6" />
 
           {/* Weekly Summary */}
+          {/* WEEKLY SUMMARY */}
           <Collapsible open={weeklyOpen} onOpenChange={setWeeklyOpen}>
             <CollapsibleTrigger className="flex items-center justify-between w-full p-3 hover:bg-gray-50 rounded-lg">
               <h3 style={{ color: "#0033A0" }}>Weekly Summary</h3>
