@@ -36,46 +36,41 @@ export default function LogWorkoutPage() {
     }
     loadLogs();
   }, []);
-
   const handleMicClick = async () => {
-    if (isRecording) {
-      // Stop recording
-      mediaRecorder?.stop();
-      setIsRecording(false);
-    } else {
-      setIsRecording(true);
-
-      // Request microphone permission
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      const chunks: BlobPart[] = [];
-
-      recorder.ondataavailable = (e) => chunks.push(e.data);
-
-      recorder.onstop = async () => {
-        const blob = new Blob(chunks, { type: "audio/webm" });
-
-        // Send to our API route
-        const formData = new FormData();
-        formData.append("audio", blob, "recording.webm");
-
-        const res = await fetch("/api/transcribe", { method: "POST", body: formData });
-        const data = await res.json();
-
-        if (data.text) {
-          setTranscription(data.text);
-        } else {
-          console.error("Transcription failed:", data.error);
-        }
-      };
-
-      recorder.start();
-
-      // Keep reference so you can stop later
-      setMediaRecorder(recorder);
+    if (typeof navigator === "undefined" || !navigator.mediaDevices) {
+      alert("Microphone access is only available in a supported browser.");
+      return;
     }
-  };
 
+    try {
+      if (isRecording) {
+        mediaRecorder?.stop();
+        setIsRecording(false);
+      } else {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const recorder = new MediaRecorder(stream);
+        const chunks: BlobPart[] = [];
+
+        recorder.ondataavailable = e => chunks.push(e.data);
+        recorder.onstop = async () => {
+          const blob = new Blob(chunks, { type: "audio/webm" });
+          const formData = new FormData();
+          formData.append("audio", blob, "recording.webm");
+          const res = await fetch("/api/transcribe", { method: "POST", body: formData });
+          const data = await res.json();
+          setTranscription(data.text ?? "");
+        };
+
+        recorder.start();
+        setMediaRecorder(recorder);
+        setIsRecording(true);
+      }
+    } catch (err) {
+      console.error("Microphone error:", err);
+      alert(`Microphone error: ${err instanceof Error ? err.message : err}`);
+    }
+   };
+   
   const handleSave = async () => {
     if (!transcription) return;
 

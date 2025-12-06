@@ -16,6 +16,8 @@ import ProfileDropdown from "@/components/ProfileDropdown";
 import { onAuthChanged } from "@/app/utils/auth";
 import type { User as FirebaseUser } from "firebase/auth";
 import { fetchWorkouts } from "@/app/utils/workouts";
+import { collection, query, where, orderBy, onSnapshot } from "firebase/firestore";
+import { getAuth } from "firebase/auth";
 import { fetchGoals, createGoal, updateGoal, deleteGoal, type Goal } from "@/app/utils/goals";
 
 type NormalizedWorkout = {
