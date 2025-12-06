@@ -97,10 +97,48 @@ function formatWorkoutDataForAI(workouts: any[]) {
   return summary;
 }
 
+// Helper function to format goals data for Gemini
+function formatGoalsDataForAI(goals: any[]) {
+  if (!goals || goals.length === 0) {
+    return "No goals set yet.";
+  }
+
+  const activeGoals = goals.filter(g => !g.completed);
+  const completedGoals = goals.filter(g => g.completed);
+  
+  let summary = `USER'S FITNESS GOALS:\n`;
+  summary += `- Total goals: ${goals.length} (${activeGoals.length} active, ${completedGoals.length} completed)\n\n`;
+  
+  if (activeGoals.length > 0) {
+    summary += `ACTIVE GOALS:\n`;
+    activeGoals.forEach((goal, idx) => {
+      summary += `${idx + 1}. ${goal.title}\n`;
+      if (goal.description) {
+        summary += `   Description: ${goal.description}\n`;
+      }
+      if (goal.dueDate) {
+        const dueDate = goal.dueDate?.toDate?.() || new Date(goal.dueDate);
+        summary += `   Due date: ${dueDate.toLocaleDateString()}\n`;
+      }
+      summary += `\n`;
+    });
+  }
+  
+  if (completedGoals.length > 0 && completedGoals.length <= 5) {
+    summary += `RECENTLY COMPLETED GOALS:\n`;
+    completedGoals.slice(0, 5).forEach((goal, idx) => {
+      summary += `${idx + 1}. ${goal.title} ✓\n`;
+    });
+    summary += `\n`;
+  }
+
+  return summary;
+}
+
 // defines the POST endpoint handler for this API route
 export async function POST(req: Request) {
   try {
-    const { message, conversationHistory = [], userId, workouts = [] } = await req.json(); // extracts the message, conversation history, user ID, and workouts
+    const { message, conversationHistory = [], userId, workouts = [], goals = [] } = await req.json(); // extracts the message, conversation history, user ID, workouts, and goals
 
     if (!message || typeof message !== "string") {
       return NextResponse.json(
@@ -109,10 +147,12 @@ export async function POST(req: Request) {
       );
     }
 
-    // Use workouts passed from client (since server-side Firestore requires Admin SDK)
+    // Use workouts and goals passed from client (since server-side Firestore access requires Admin SDK)
     let workoutContext = "";
+    let goalsContext = "";
     console.log("Received userId:", userId);
     console.log("Received workouts array length:", workouts?.length || 0);
+    console.log("Received goals array length:", goals?.length || 0);
     
     if (workouts && Array.isArray(workouts) && workouts.length > 0) {
       try {
@@ -131,9 +171,23 @@ export async function POST(req: Request) {
       workoutContext = "No workout history available.";
     }
 
+    if (goals && Array.isArray(goals) && goals.length > 0) {
+      try {
+        console.log(`Processing ${goals.length} goals from client`);
+        goalsContext = formatGoalsDataForAI(goals);
+        console.log("Goals context length:", goalsContext.length);
+      } catch (goalsError) {
+        console.error("Error processing goals:", goalsError);
+        goalsContext = "Unable to process goals at this time.";
+      }
+    } else {
+      console.log("No goals provided or goals array is empty");
+      goalsContext = "No goals set yet.";
+    }
+
     const genAI = getGeminiClient(); // creates the gemini client instance from the helper function
 
-    // Build enhanced system instruction with user's workout data
+    // Build enhanced system instruction with user's workout data and goals
     const systemInstructionText = `You are a helpful AI workout and fitness assistant. You can help users with:
 - Workout recommendations and training plans
 - Exercise form tips and technique advice
@@ -151,7 +205,16 @@ ${workoutContext && workoutContext !== "No workout history available." && workou
 
 Use this data to provide personalized, specific recommendations. For example, if they're asking about arm development but their history shows they only do bicep curls once a week, suggest increasing frequency and adding variety.
 
-IMPORTANT: You DO have access to the user's workout history shown above. Reference specific exercises, frequencies, and patterns from their history when making recommendations.` : workoutContext === "No workout history available." ? `\nNote: The user does not have any logged workouts yet. Encourage them to start logging their workouts for personalized recommendations.` : ''}`;
+IMPORTANT: You DO have access to the user's workout history shown above. Reference specific exercises, frequencies, and patterns from their history when making recommendations.` : workoutContext === "No workout history available." ? `\nNote: The user does not have any logged workouts yet. Encourage them to start logging their workouts for personalized recommendations.` : ''}
+
+${goalsContext && goalsContext !== "No goals set yet." && goalsContext !== "Unable to process goals at this time." ? `\n${goalsContext}\n\nWhen the user asks about their goals, you have access to the goals listed above. You can:
+- Reference specific goals they've set
+- Help them track progress toward their goals
+- Suggest workouts or exercises that align with their goals
+- Provide motivation and encouragement based on their active goals
+- Help them understand if their current workout routine supports their goals
+
+IMPORTANT: You DO have access to the user's goals shown above. When they ask about their goals, reference the specific goals they've set, including titles, descriptions, and due dates if applicable.` : goalsContext === "No goals set yet." ? `\nNote: The user has not set any fitness goals yet. You can help them set goals if they ask.` : ''}`;
 
     console.log("System instruction includes workout data:", workoutContext && workoutContext !== "No workout history available." && workoutContext !== "Unable to fetch workout history at this time.");
     console.log("System instruction length:", systemInstructionText.length);

@@ -5,12 +5,13 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { ArrowLeft, MessageSquare, Send, Activity, Loader2 } from "lucide-react";
+import { ArrowLeft, MessageSquare, Send, Activity, Loader2, Target } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthChanged } from "@/app/utils/auth";
 import { auth } from "@/firebase/firebase";
 import { fetchWorkouts } from "@/app/utils/workouts";
+import { fetchGoals } from "@/app/utils/goals";
 import { 
   getCurrentConversation, 
   addMessageToConversation, 
@@ -46,6 +47,7 @@ export default function AIRecommendationsPage() {
     currentStreak: 0,
     recentFocus: [] as string[],
   });
+  const [goals, setGoals] = useState<any[]>([]);
   const router = useRouter(); // creates a router instance to allow navigation back to the previous page
 
   // Load conversation history when user is authenticated
@@ -60,11 +62,15 @@ export default function AIRecommendationsPage() {
         try {
           setIsLoadingHistory(true);
           
-          // Load conversation and workouts in parallel
-          const [conversation, workouts] = await Promise.all([
+          // Load conversation, workouts, and goals in parallel
+          const [conversation, workouts, userGoals] = await Promise.all([
             getCurrentConversation(),
             fetchWorkouts(),
+            fetchGoals(),
           ]);
+          
+          // Set goals
+          setGoals(userGoals);
           
           // Calculate workout statistics
           if (workouts && workouts.length > 0) {
@@ -224,14 +230,19 @@ export default function AIRecommendationsPage() {
     setIsLoading(true); // sets the loading state to true to indicate that the AI is generating a response
 
     try {
-      // Fetch workouts on client side (since server-side Firestore access requires Admin SDK)
+      // Fetch workouts and goals on client side (since server-side Firestore access requires Admin SDK)
       let workouts: any[] = [];
+      let goals: any[] = [];
       if (userId) {
         try {
-          workouts = await fetchWorkouts();
+          [workouts, goals] = await Promise.all([
+            fetchWorkouts(),
+            fetchGoals(),
+          ]);
           console.log("Fetched workouts on client:", workouts.length);
-        } catch (workoutError) {
-          console.error("Error fetching workouts on client:", workoutError);
+          console.log("Fetched goals on client:", goals.length);
+        } catch (error) {
+          console.error("Error fetching data on client:", error);
         }
       }
       
@@ -245,7 +256,7 @@ export default function AIRecommendationsPage() {
       // We'll set it to false when first chunk arrives
 
       // makes the HTTP POST request to the API route to send the user's message to gemini
-      console.log("Sending request with userId:", userId, "and", workouts.length, "workouts");
+      console.log("Sending request with userId:", userId, "and", workouts.length, "workouts", "and", goals.length, "goals");
       const response = await fetch("/api/gemini", { 
         method: "POST",
         headers: {
@@ -256,6 +267,7 @@ export default function AIRecommendationsPage() {
           conversationHistory: recentHistory,
           userId: userId, // pass user ID for reference
           workouts: workouts, // pass workouts data directly from client
+          goals: goals, // pass goals data directly from client
         }),
       });
 
@@ -321,7 +333,7 @@ export default function AIRecommendationsPage() {
                 setMessages(prev => {
                   const newMessages = [...prev];
                   newMessages[newMessages.length - 1] = {
-                    role: "assistant",
+          role: "assistant",
                     content: accumulatedText
                   };
                   return newMessages;
@@ -351,7 +363,7 @@ export default function AIRecommendationsPage() {
                     console.error("Error saving final message:", error);
                   }
                 }
-                return;
+        return;
               }
             } catch (e) {
               // Skip invalid JSON lines
@@ -386,20 +398,20 @@ export default function AIRecommendationsPage() {
       <header className="bg-white border-b-2 shadow-sm" style={{ borderBottomColor: '#D50032' }}>
         <div className="max-w-7xl mx-auto px-8 py-4 flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => router.back()}
-              className="hover:bg-gray-100 rounded-lg"
-            >
-              <ArrowLeft className="w-5 h-5" style={{ color: '#D50032' }} />
-            </Button>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#0033A0' }}>
-                <MessageSquare className="w-6 h-6 text-white" />
-              </div>
-              <h1 style={{ color: '#0033A0' }}>AI Workout Assistant</h1>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => router.back()}
+            className="hover:bg-gray-100 rounded-lg"
+          >
+            <ArrowLeft className="w-5 h-5" style={{ color: '#D50032' }} />
+          </Button>
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#0033A0' }}>
+              <MessageSquare className="w-6 h-6 text-white" />
             </div>
+            <h1 style={{ color: '#0033A0' }}>AI Workout Assistant</h1>
+          </div>
           </div>
           <ProfileDropdown />
         </div>
@@ -409,18 +421,16 @@ export default function AIRecommendationsPage() {
       <div className="flex-1 max-w-7xl w-full mx-auto px-8 py-8 flex gap-6">
         {/* Sidebar */}
         <aside className="w-80 flex-shrink-0">
-          <Card className="p-6 sticky top-8">
-            <h3 className="mb-4" style={{ color: '#D50032' }}>Context Data</h3>
-            
-            <div className="space-y-4">
+          <Card className="p-6 sticky top-8 shadow-lg border-2" style={{ borderColor: '#0033A0', backgroundColor: '#f8fafc' }}>
+            <div className="space-y-6">
               <div>
-                <div className="flex items-center gap-2 mb-2">
+                <div className="flex items-center gap-2 mb-3">
                   <Activity className="w-5 h-5" style={{ color: '#0033A0' }} />
                   <h4 style={{ color: '#0033A0' }}>Workout Log Summary</h4>
                 </div>
                 <div className="text-sm space-y-2 text-gray-700">
-                  <div className="flex justify-between"><span>Total Workouts:</span><span>{workoutStats.totalWorkouts}</span></div>
-                  <div className="flex justify-between"><span>This Week:</span><span>{workoutStats.workoutsThisWeek}</span></div>
+                  <div className="flex justify-between"><span>Total Workouts:</span><span className="font-medium">{workoutStats.totalWorkouts}</span></div>
+                  <div className="flex justify-between"><span>This Week:</span><span className="font-medium">{workoutStats.workoutsThisWeek}</span></div>
                   <div className="flex justify-between"><span>Current Streak:</span>
                     <Badge style={{ backgroundColor: '#D50032', color: 'white' }}>
                       {workoutStats.currentStreak} {workoutStats.currentStreak === 1 ? 'day' : 'days'}
@@ -429,7 +439,7 @@ export default function AIRecommendationsPage() {
                 </div>
                 <Separator className="my-3" />
                 <div className="text-sm space-y-1 text-gray-700">
-                  <p>Recent focus:</p>
+                  <p className="font-medium">Recent focus:</p>
                   {workoutStats.recentFocus.length > 0 ? (
                     workoutStats.recentFocus.map((exercise, idx) => (
                       <p key={idx} className="text-xs">• {exercise}</p>
@@ -439,13 +449,43 @@ export default function AIRecommendationsPage() {
                   )}
                 </div>
               </div>
+              
+              <Separator />
+              
+              <div>
+                <div className="flex items-center gap-2 mb-3">
+                  <Target className="w-5 h-5" style={{ color: '#D50032' }} />
+                  <h4 style={{ color: '#D50032' }}>Goals</h4>
+                </div>
+                {goals.length === 0 ? (
+                  <p className="text-sm text-gray-500">No goals set yet</p>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="text-sm text-gray-600">
+                      <span className="font-medium">{goals.filter(g => !g.completed).length}</span> active, <span className="font-medium">{goals.filter(g => g.completed).length}</span> completed
+                    </div>
+                    <div className="space-y-2 max-h-48 overflow-y-auto">
+                      {goals.filter(g => !g.completed).slice(0, 5).map((goal) => (
+                        <div key={goal.id} className="text-xs p-2 bg-white rounded border border-gray-200">
+                          <p className="font-medium text-gray-800">{goal.title}</p>
+                          {goal.dueDate && (
+                            <p className="text-gray-500 mt-1">
+                              Due: {new Date(goal.dueDate?.toDate?.() || goal.dueDate).toLocaleDateString()}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </Card>
         </aside>
 
         {/* Chat */}
         <div className="flex-1 flex flex-col">
-          <Card className="flex-1 flex flex-col shadow-md">
+          <Card className="flex-1 flex flex-col shadow-lg border-2" style={{ borderColor: '#D50032', backgroundColor: '#f8fafc' }}>
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
               {isLoadingHistory ? (
                 <div className="flex justify-center items-center h-full">
@@ -502,7 +542,7 @@ export default function AIRecommendationsPage() {
                   {isLoading ? (
                     <Loader2 className="w-5 h-5 animate-spin" />
                   ) : (
-                    <Send className="w-5 h-5" />
+                  <Send className="w-5 h-5" />
                   )}
                 </Button>
               </div>
