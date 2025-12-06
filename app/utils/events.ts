@@ -24,6 +24,7 @@ export async function createUserEvent(event: Record<string, any>) {
 
   return await addDoc(userEventsCol(uid), {
     ...event,
+    source: "user",
     createdAt: timestamp(),
     updatedAt: timestamp(),
   });

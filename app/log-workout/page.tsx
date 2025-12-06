@@ -8,6 +8,7 @@ import { ArrowLeft, Mic, Save, Activity } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Guard from "@/components/Guard";
+import ProfileDropdown from "@/components/ProfileDropdown";
 
 
 import { fetchWorkouts, addWorkout, parseExerciseString } from "@/app/utils/workouts";
@@ -35,46 +36,41 @@ export default function LogWorkoutPage() {
     }
     loadLogs();
   }, []);
-
   const handleMicClick = async () => {
-    if (isRecording) {
-      // Stop recording
-      mediaRecorder?.stop();
-      setIsRecording(false);
-    } else {
-      setIsRecording(true);
-
-      // Request microphone permission
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      const chunks: BlobPart[] = [];
-
-      recorder.ondataavailable = (e) => chunks.push(e.data);
-
-      recorder.onstop = async () => {
-        const blob = new Blob(chunks, { type: "audio/webm" });
-
-        // Send to our API route
-        const formData = new FormData();
-        formData.append("audio", blob, "recording.webm");
-
-        const res = await fetch("/api/transcribe", { method: "POST", body: formData });
-        const data = await res.json();
-
-        if (data.text) {
-          setTranscription(data.text);
-        } else {
-          console.error("Transcription failed:", data.error);
-        }
-      };
-
-      recorder.start();
-
-      // Keep reference so you can stop later
-      setMediaRecorder(recorder);
+    if (typeof navigator === "undefined" || !navigator.mediaDevices) {
+      alert("Microphone access is only available in a supported browser.");
+      return;
     }
-  };
 
+    try {
+      if (isRecording) {
+        mediaRecorder?.stop();
+        setIsRecording(false);
+      } else {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const recorder = new MediaRecorder(stream);
+        const chunks: BlobPart[] = [];
+
+        recorder.ondataavailable = e => chunks.push(e.data);
+        recorder.onstop = async () => {
+          const blob = new Blob(chunks, { type: "audio/webm" });
+          const formData = new FormData();
+          formData.append("audio", blob, "recording.webm");
+          const res = await fetch("/api/transcribe", { method: "POST", body: formData });
+          const data = await res.json();
+          setTranscription(data.text ?? "");
+        };
+
+        recorder.start();
+        setMediaRecorder(recorder);
+        setIsRecording(true);
+      }
+    } catch (err) {
+      console.error("Microphone error:", err);
+      alert(`Microphone error: ${err instanceof Error ? err.message : err}`);
+    }
+   };
+   
   const handleSave = async () => {
     if (!transcription) return;
 
@@ -121,24 +117,27 @@ export default function LogWorkoutPage() {
           className="bg-white border-b-2 shadow-sm"
           style={{ borderBottomColor: "#D50032" }}
         >
-          <div className="max-w-7xl mx-auto px-8 py-4 flex items-center gap-4">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => router.push("/dashboard")}
-              className="hover:bg-gray-100 rounded-lg"
-            >
-              <ArrowLeft className="w-5 h-5" style={{ color: "#D50032" }} />
-            </Button>
-            <div className="flex items-center gap-3">
-              <div
-                className="w-10 h-10 rounded-lg flex items-center justify-center"
-                style={{ backgroundColor: "#D50032" }}
+          <div className="max-w-7xl mx-auto px-8 py-4 flex items-center justify-between">
+            <div className="flex gap-4">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => router.push("/dashboard")}
+                className="hover:bg-gray-100 rounded-lg"
               >
-                <Mic className="w-6 h-6 text-white" />
+                <ArrowLeft className="w-5 h-5" style={{ color: "#D50032" }} />
+              </Button>
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-10 h-10 rounded-lg flex items-center justify-center"
+                  style={{ backgroundColor: "#D50032" }}
+                >
+                  <Mic className="w-6 h-6 text-white" />
+                </div>
+                <h1 style={{ color: "#D50032" }}>Speech-to-Text Workout Log</h1>
               </div>
-              <h1 style={{ color: "#D50032" }}>Speech-to-Text Workout Log</h1>
             </div>
+            <ProfileDropdown />
           </div>
         </header>
 
