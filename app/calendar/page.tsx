@@ -7,7 +7,6 @@ import ProfileDropdown from "@/components/ProfileDropdown";
 import {
   ArrowLeft,
   Calendar as CalendarIcon,
-  Upload,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -15,8 +14,13 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createUserEvent, fetchAllEvents } from "@/app/utils/events";
 import { onAuthChanged } from "../utils/auth";
-import { set } from "react-hook-form";
 
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 type AnyEvent = {
   id?: string;
@@ -27,8 +31,10 @@ type AnyEvent = {
 
 export default function CalendarPage() {
   const router = useRouter();
-  const YEAR = 2025;
-  const MONTH = 10;
+
+  // Month + Year state 
+  const [year, setYear] = useState(2025);
+  const [month, setMonth] = useState(10); 
 
   const [events, setEvents] = useState<AnyEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,8 +46,8 @@ export default function CalendarPage() {
     notes: "",
   });
 
-  const daysInMonth = new Date(YEAR, MONTH + 1, 0).getDate();
-  const firstDayOfMonth = new Date(YEAR, MONTH, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const firstDayOfMonth = new Date(year, month, 1).getDay();
 
   function toDate(d: any): Date {
     if (!d) return new Date(NaN);
@@ -49,6 +55,7 @@ export default function CalendarPage() {
     return new Date(d);
   }
 
+  // events
   useEffect(() => {
     async function load() {
       try {
@@ -61,8 +68,28 @@ export default function CalendarPage() {
     load();
   }, []);
 
+  //  months
+  const goToPreviousMonth = () => {
+    if (month === 0) {
+      setMonth(11);
+      setYear(year - 1);
+    } else {
+      setMonth(month - 1);
+    }
+  };
+
+  const goToNextMonth = () => {
+    if (month === 11) {
+      setMonth(0);
+      setYear(year + 1);
+    } else {
+      setMonth(month + 1);
+    }
+  };
+
+  // Create Event
   const handleCreateEvent = async () => {
-    if(!newEvent.title || !newEvent.date) {
+    if (!newEvent.title || !newEvent.date) {
       alert("Please fill in all required fields.");
       return;
     }
@@ -86,7 +113,8 @@ export default function CalendarPage() {
     });
 
     setShowAddModal(false);
-    const{all} = await fetchAllEvents();
+
+    const { all } = await fetchAllEvents();
     setEvents(all as AnyEvent[]);
 
     setNewEvent({
@@ -96,6 +124,7 @@ export default function CalendarPage() {
     });
   };
 
+  // Calendar
   const renderCalendar = () => {
     const days = [];
 
@@ -107,8 +136,8 @@ export default function CalendarPage() {
       const dayEvents = events.filter((e) => {
         const d = toDate(e.date);
         return (
-          d.getFullYear() === YEAR &&
-          d.getMonth() === MONTH &&
+          d.getFullYear() === year &&
+          d.getMonth() === month &&
           d.getDate() === day
         );
       });
@@ -121,7 +150,9 @@ export default function CalendarPage() {
           onClick={() => {
             setNewEvent({
               ...newEvent,
-              date: `${YEAR}-${String(MONTH + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+              date: `${year}-${String(month + 1).padStart(2, "0")}-${String(
+                day
+              ).padStart(2, "0")}`,
             });
             setShowAddModal(true);
           }}
@@ -139,15 +170,47 @@ export default function CalendarPage() {
 
               const color =
                 event.source === "school" ? "#0033A0" : "#D50032";
+              const d = toDate(event.date);
 
-              return (
-                <div
-                  key={idx}
-                  className="text-xs px-2 py-1 rounded text-white truncate"
-                  style={{ backgroundColor: color }}
-                >
-                  {label}
-                </div>
+              return ( <TooltipProvider delayDuration={75} key={idx}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <div
+                      className="text-xs px-2 py-1 rounded text-white truncate cursor-pointer"
+                      style={{ backgroundColor: color }}
+                    >
+                      {label}
+                    </div>
+                  </TooltipTrigger>
+              
+                  <TooltipContent
+                    className="max-w-xs p-3 space-y-1 rounded-lg shadow-lg border"
+                    style={{
+                      backgroundColor: "white",
+                      color: "black",
+                    }}
+                  >
+                    <p className="font-semibold text-sm">{label}</p>
+              
+                    <p className="text-xs text-gray-600">
+                      {d.toLocaleDateString()}
+                    </p>
+              
+                    {event.notes && (
+                      <p className="text-xs text-gray-700 mt-1">
+                        {event.notes}
+                      </p>
+                    )}
+              
+                    <p
+                      className="text-[10px] uppercase tracking-wide mt-2"
+                      style={{ color: color }}
+                    >
+                      {event.source === "school" ? "School Event" : "Your Event"}
+                    </p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>              
               );
             })}
           </div>
@@ -158,6 +221,7 @@ export default function CalendarPage() {
     return days;
   };
 
+  // upcoming events
   const upcoming = [...events]
     .filter((e) => !Number.isNaN(toDate(e.date).getTime()))
     .sort((a, b) => toDate(a.date).getTime() - toDate(b.date).getTime())
@@ -165,7 +229,10 @@ export default function CalendarPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b-2 shadow-sm" style={{ borderBottomColor: "#D50032" }}>
+      <header
+        className="bg-white border-b-2 shadow-sm"
+        style={{ borderBottomColor: "#D50032" }}
+      >
         <div className="max-w-7xl mx-auto px-8 py-4 flex items-center justify-between">
           <div className="flex gap-4">
             <Button
@@ -176,6 +243,7 @@ export default function CalendarPage() {
             >
               <ArrowLeft className="w-5 h-5" style={{ color: "#D50032" }} />
             </Button>
+
             <div className="flex items-center gap-3">
               <div
                 className="w-10 h-10 rounded-lg flex items-center justify-center"
@@ -183,38 +251,51 @@ export default function CalendarPage() {
               >
                 <CalendarIcon className="w-6 h-6 text-white" />
               </div>
+
               <h1 style={{ color: "#D50032" }}>Calendar & Events</h1>
-              
             </div>
           </div>
+
           <ProfileDropdown />
         </div>
       </header>
 
       <main className="max-w-7xl mx-auto px-8 py-8">
         <div className="flex gap-6">
+          {/* LEFT SIDE - CALENDAR */}
           <div className="flex-1">
             <Card className="p-6 shadow-md">
+              {/* MONTH HEADER */}
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-4">
                   <Button
                     variant="ghost"
                     size="icon"
                     className="hover:bg-gray-100 rounded-lg"
+                    onClick={goToPreviousMonth}
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </Button>
-                  <h2 style={{ color: "#D50032" }}>November 2025</h2>
+
+                  <h2 style={{ color: "#D50032" }}>
+                    {new Date(year, month).toLocaleString("default", {
+                      month: "long",
+                      year: "numeric",
+                    })}
+                  </h2>
+
                   <Button
                     variant="ghost"
                     size="icon"
                     className="hover:bg-gray-100 rounded-lg"
+                    onClick={goToNextMonth}
                   >
                     <ChevronRight className="w-5 h-5" />
                   </Button>
                 </div>
               </div>
 
+              {/* WEEKDAY LABELS */}
               <div className="grid grid-cols-7 gap-2 mb-2">
                 {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(
                   (day) => (
@@ -227,7 +308,8 @@ export default function CalendarPage() {
                   )
                 )}
               </div>
-              
+
+              {/* CALENDAR GRID */}
               <div className="grid grid-cols-7 gap-2">
                 {loading ? (
                   <div className="col-span-7 text-center text-sm text-gray-500 py-8">
@@ -238,6 +320,7 @@ export default function CalendarPage() {
                 )}
               </div>
 
+              {/* LEGEND */}
               <div className="flex items-center gap-6 mt-6 pt-6 border-t">
                 <div className="flex items-center gap-2">
                   <div
@@ -246,24 +329,25 @@ export default function CalendarPage() {
                   ></div>
                   <span className="text-sm text-gray-700">Your Events</span>
                 </div>
+
                 <div className="flex items-center gap-2">
                   <div
                     className="w-4 h-4 rounded"
                     style={{ backgroundColor: "#0033A0" }}
                   ></div>
-                  <span className="text-sm text-gray-700">
-                    School Events
-                  </span>
+                  <span className="text-sm text-gray-700">School Events</span>
                 </div>
               </div>
             </Card>
           </div>
 
+          {/* RIGHT SIDE - UPCOMING EVENTS */}
           <aside className="w-96">
             <Card className="p-6 shadow-md">
               <h3 className="mb-4" style={{ color: "#0033A0" }}>
                 Upcoming Events
               </h3>
+
               <div className="space-y-4">
                 {upcoming.map((event, index) => {
                   const d = toDate(event.date);
@@ -294,9 +378,11 @@ export default function CalendarPage() {
                           {event.source === "school" ? "School" : "You"}
                         </Badge>
                       </div>
+
                       <p className="text-sm text-gray-600 mb-2">
                         {d.toLocaleDateString()}
                       </p>
+
                       {event.notes && (
                         <p className="text-sm text-gray-700">
                           {event.notes}
@@ -325,8 +411,9 @@ export default function CalendarPage() {
         </div>
       </main>
 
+      {/* ADD EVENT MODAL */}
       {showAddModal && (
-          <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white p-6 rounded-lg shadow-xl w-96">
             <h2 className="text-lg font-semibold mb-4" style={{ color: "#D50032" }}>
               Add New Event
@@ -378,6 +465,7 @@ export default function CalendarPage() {
               >
                 Save Event
               </Button>
+
               <Button
                 variant="outline"
                 className="flex-1"
@@ -393,4 +481,3 @@ export default function CalendarPage() {
     </div>
   );
 }
-

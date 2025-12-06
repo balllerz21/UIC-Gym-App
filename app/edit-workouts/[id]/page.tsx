@@ -23,7 +23,7 @@ export default function EditWorkoutPage() {
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
 
-  // fetches workout info by id 
+  // fetch workout info by id
   useEffect(() => {
     async function load() {
       const w = await getWorkoutById(id as string);
@@ -71,14 +71,14 @@ export default function EditWorkoutPage() {
     setSearchResults([]);
   }
 
-  // used to update the fields
+  // update any field
   function updateField(i: number, field: string, value: any) {
     const updated = [...workout.exercises];
     updated[i][field] = value;
     setWorkout({ ...workout, exercises: updated });
   }
 
-  // deletes exercise from database 
+  // delete exercise
   function removeExercise(i: number) {
     setWorkout({
       ...workout,
@@ -102,16 +102,27 @@ export default function EditWorkoutPage() {
 
   return (
     <div className="max-w-3xl mx-auto p-6 space-y-6">
-      {/* TITLE */}
-      <h1 className="text-2xl font-bold text-center" style={{ color: "#0033A0" }}>
-        Edit Workout —{" "}
-        {typeof workout.date === "string"
-          ? workout.date
-          : workout.date?.toDate().toLocaleDateString()}
-      </h1>
+
+      {/* Title Block */}
+      <div className="text-center space-y-1">
+        <h1 className="text-2xl font-bold" style={{ color: "#0033A0" }}>
+          Edit Workout
+        </h1>
+
+        {/* Speech-to-text exercise string */}
+        <p className="text-lg font-semibold text-gray-800">
+          {workout.exercises?.[0]?.name || "Untitled Workout"}
+        </p>
+
+        {/* Date */}
+        <p className="text-sm text-gray-600">
+          {typeof workout.date === "string"
+            ? workout.date
+            : workout.date?.toDate().toLocaleDateString()}
+        </p>
+      </div>
 
       <Card className="p-6 space-y-6">
-
         {/* ADD EXERCISE SEARCH BAR */}
         <div className="space-y-3">
           <label className="font-semibold" style={{ color: "#D50032" }}>
@@ -144,13 +155,18 @@ export default function EditWorkoutPage() {
         {/* EXERCISE LIST */}
         {workout.exercises.map((ex: any, i: number) => (
           <div key={i} className="p-4 bg-gray-50 border rounded-lg space-y-3">
-
-            {/* NAME + REMOVE */}
+            {/* Editable Exercise Name */}
             <div className="flex justify-between items-center">
-              <p className="font-semibold">{ex.name}</p>
+              <Input
+                type="text"
+                value={ex.name}
+                onChange={(e) => updateField(i, "name", e.target.value)}
+                className="font-semibold"
+              />
+
               <button
                 onClick={() => removeExercise(i)}
-                className="text-red-500 text-sm"
+                className="text-red-500 text-sm ml-2"
               >
                 Remove
               </button>
@@ -164,9 +180,8 @@ export default function EditWorkoutPage() {
               <p>Unit</p>
             </div>
 
-            {/* INPUTS */}
+            {/* INPUT FIELDS */}
             <div className="grid grid-cols-4 gap-3">
-
               <Input
                 type="number"
                 value={ex.sets ?? ""}
@@ -213,7 +228,7 @@ export default function EditWorkoutPage() {
           {saving ? "Saving..." : "Save Changes"}
         </Button>
 
-        {/* DELETE WORKOUT */}
+        {/* DELETE */}
         <Button
           className="w-full h-12 text-white"
           style={{ backgroundColor: "#555" }}

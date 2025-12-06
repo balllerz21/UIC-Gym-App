@@ -47,7 +47,7 @@ export default function ProfileDropdown() {
       router.replace('/');
 
       if (typeof window !== 'undefined') {
-        window.history.replaceState(null, '', '/');
+        window.history.replaceState(null, '/');
       }
     } catch (error) {
       console.error('Error signing out:', error);
