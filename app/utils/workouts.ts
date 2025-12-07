@@ -21,44 +21,95 @@ export async function getWorkoutById(id: string) {
   const snap = await getDoc(ref);
   return { id: snap.id, ...snap.data() };
 }
+export function extractExercises(transcription: string) {
+  if (!transcription) return [];
+
+  // Clean Google STT noise
+  let text = transcription
+    .toLowerCase()
+    .replace(/\*/g, " ")
+    .replace(/utes/gi, "minutes")
+    .replace(/\si did|\si do|\sthen|\sand|\sfor|\sat/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return [parseExerciseString(text)];
+}
+
+const NUMBER_WORDS: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+};
+
+function replaceNumberWords(str: string) {
+  return str.replace(
+    /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gi,
+    (match) => NUMBER_WORDS[match.toLowerCase()].toString()
+  );
+}
 
 // parses
 export function parseExerciseString(str: string) {
-  const nameMatch = str.match(/^(.*?)(?=\s*\d)/);
+  str = replaceNumberWords(str); 
+  str = str.trim();
 
   const setsMatch = str.match(/(\d+)\s*sets?/i);
-
   const repsMatch = str.match(/(\d+)\s*reps?/i);
-  const weightRegex =
-    str.match(/at\s*(\d+)\s*(kg|kilograms?|lbs?|pounds?)/i) ||
-    str.match(/(\d+)\s*(kg|kilograms?|lbs?|pounds?)/i);
+  const weightMatch = str.match(/(\d+)\s*(kg|kilograms?|lbs?|pounds?)/i);
+  const durationMatch = str.match(/(\d+)\s*(min|mins|minutes|sec|secs|seconds|hr|hrs|hour|hours)/i);
 
-  let weight = null;
-  let unit = null;
+  let weight = weightMatch ? parseInt(weightMatch[1]) : null;
+  let unit = weightMatch ? (weightMatch[2].toLowerCase().startsWith("kg") ? "kg" : "lbs") : null;
 
-  if (weightRegex) {
-    weight = parseInt(weightRegex[1]);
-    const raw = weightRegex[2].toLowerCase();
+  let duration = durationMatch ? parseInt(durationMatch[1]) : null;
+  let durationUnit = durationMatch
+    ? durationMatch[2].toLowerCase().startsWith("min")
+      ? "minutes"
+      : durationMatch[2].toLowerCase().startsWith("sec")
+      ? "seconds"
+      : "hours"
+    : null;
 
-    if (raw.startsWith("kg") || raw.startsWith("kilo")) {
-      unit = "kg";
-    } else {
-      unit = "lbs";
-    }
-  }
+  let name = str
+    .replace(setsMatch?.[0] ?? "", "")
+    .replace(repsMatch?.[0] ?? "", "")
+    .replace(weightMatch?.[0] ?? "", "")
+    .replace(durationMatch?.[0] ?? "", "")
+    .replace(/\b(for|and|then|at|minutes?|mins?|sec|secs?|seconds?|utes|of|the|at|,|.|;|:)\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
 
-  const perHand = /each hand/i.test(str);
+  // Capitalize name
+  name = name
+    .split(" ")
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
 
   return {
     raw: str,
-    name: nameMatch ? nameMatch[1].trim() : str,
+    name,
     sets: setsMatch ? parseInt(setsMatch[1]) : null,
     reps: repsMatch ? parseInt(repsMatch[1]) : null,
     weight,
     unit,
-    perHand,
+    duration,
+    durationUnit,
+    perHand: /each hand/i.test(str)
   };
 }
+
+
+
 
 
 function workoutsCol(uid: string) {
@@ -81,12 +132,16 @@ export async function addWorkout(w: Record<string, any>) {
   if (!w.exercises || w.exercises.length === 0)
     throw new Error("Workout must include at least one exercise");
 
-    w.exercises = w.exercises.map((ex: { name: any; sets: any; reps: any; weight: any; perHand: any; }) => ({
+  w.exercises = w.exercises.map((ex:any) => ({
+    raw: ex.raw,
     name: ex.name,
     sets: ex.sets,
     reps: ex.reps,
-    weight: ex.weight ?? "N/A",
-    perHand: ex.perHand ?? false,
+    weight: ex.weight,
+    unit: ex.unit,
+    duration: ex.duration,
+    durationUnit: ex.durationUnit,
+    perHand: ex.perHand,
   }));
 
   return addDoc(workoutsCol(uid), {

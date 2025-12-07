@@ -11,7 +11,7 @@ import Guard from "@/components/Guard";
 import ProfileDropdown from "@/components/ProfileDropdown";
 
 
-import { fetchWorkouts, addWorkout, parseExerciseString } from "@/app/utils/workouts";
+import { fetchWorkouts, addWorkout, parseExerciseString, extractExercises } from "@/app/utils/workouts";
 
 export default function LogWorkoutPage() {
   const [isRecording, setIsRecording] = useState(false);
@@ -71,43 +71,41 @@ export default function LogWorkoutPage() {
     }
    };
    
-  const handleSave = async () => {
+   const handleSave = async () => {
     if (!transcription) return;
-
+  
     setSaving(true);
-
+  
     try {
-      // Split transcription into sentences
-      const rawExercises = transcription
-        .split(".")
-        .map((x) => x.trim())
-        .filter(Boolean);
+      // CLEAN RAW GOOGLE STT TRANSCRIPTION
+      const cleaned = transcription
+        .replace(/\*/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+  
+      const parsedExercises = extractExercises(cleaned);
 
-      // Parse into structured exercise objects
-      const parsedExercises = rawExercises.map((ex) =>
-        parseExerciseString(ex)
-      );
-
+      const workoutDuration =
+        parsedExercises.find(ex => ex.duration !== null)?.duration ?? null;
+  
       await addWorkout({
         date: new Date().toISOString().slice(0, 10),
-        duration: 60,
+        duration: workoutDuration,
         exercises: parsedExercises,
-        rawText: transcription,
+        rawText: cleaned,
       });
-
-      // Reload logs
+  
       const logs = await fetchWorkouts();
       setPastLogs(logs);
-
-      // Reset transcription
       setTranscription("");
       setIsRecording(false);
     } catch (err) {
       console.error("Failed saving workout:", err);
     }
-
+  
     setSaving(false);
   };
+  
 
   return (
     <Guard>
