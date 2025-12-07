@@ -153,10 +153,10 @@ export async function addWorkout(w: Record<string, any>) {
   const uid = requireUid();
   if (!uid) return { ok: false, message: "User not logged in" };
 
-  if (!w.date) return { ok: false, message: "Workout must include date" };
-  if (!w.duration) return { ok: false, message: "Workout must include duration" };
+  if (!w.date) return { ok: false, message: "Workout must include date. Please log workout again." };
+  if (!w.duration) return { ok: false, message: "Workout must include duration. Please log workout again." };
   if (!w.exercises?.length)
-    return { ok: false, message: "Workout must include at least one exercise" };
+    return { ok: false, message: "Error: Logging workout failed. Please log workout again." };
 
   try {
     const ref = await addDoc(workoutsCol(uid), {

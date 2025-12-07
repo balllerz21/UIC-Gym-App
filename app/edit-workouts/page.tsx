@@ -7,6 +7,21 @@ import { Button } from "@/components/ui/button";
 import { Activity } from "lucide-react";
 import { fetchWorkouts } from "@/app/utils/workouts";
 
+function formatWorkoutDate(value: any): string {
+  if (!value) return "No date";
+  if (typeof value.toDate === "function") {
+    return value.toDate().toLocaleDateString();
+  }
+  if (value instanceof Date) {
+    return value.toLocaleDateString();
+  }
+  if (typeof value === "string") {
+    return new Date(value).toLocaleDateString();
+  }
+
+  return "Invalid date";
+}
+
 export default function EditWorkoutsPage() {
   const [workouts, setWorkouts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -20,7 +35,6 @@ export default function EditWorkoutsPage() {
     }
     load();
   }, []);
-
 
   return (
     <div className="max-w-4xl mx-auto p-6">
@@ -47,17 +61,15 @@ export default function EditWorkoutsPage() {
                 >
                   <Activity className="w-5 h-5 text-white" />
                 </div>
-                <div className="flex flex-col">
 
+                <div className="flex flex-col">
                   <p className="font-semibold text-gray-800 text-lg">
                     {w.rawText || "Untitled Workout"}
                   </p>
 
-                  {/* Date */}
+                  {/* FIXED DATE LINE */}
                   <p className="text-sm text-gray-600 mt-1">
-                    {typeof w.date === "string"
-                      ? w.date
-                      : w.date?.toDate().toLocaleDateString()}
+                    {formatWorkoutDate(w.date)}
                   </p>
                 </div>
               </div>
