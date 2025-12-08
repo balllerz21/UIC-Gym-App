@@ -1535,11 +1535,308 @@ export default function DashboardPage() {
 
           <Separator className="my-6" />
 
-          {/* GOALS */}
-          {/* ... goals section unchanged from your version ... */}
-
-          {/* I’m omitting the goals section here to save space.
-              Keep your existing goals code – it works fine with the changes above. */}
+          {/* Goals */}
+          <div className="mb-6">
+            <div className="flex items-center justify-between mb-3">
+              <h3 style={{ color: '#0033A0' }}>Goals</h3>
+              <Dialog open={showGoalDialog} onOpenChange={setShowGoalDialog}>
+                <DialogTrigger asChild>
+                  <Button 
+                    size="sm" 
+                    style={{ backgroundColor: '#0033A0', color: 'white' }}
+                    className="flex items-center gap-2"
+                  >
+                    <Plus className="w-4 h-4" />
+                    New Goal
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="bg-white [&>button]:hidden">
+                  <DialogHeader>
+                    <DialogTitle style={{ color: "#D50032" }}>Create New Goal</DialogTitle>
+                    <DialogDescription>
+                      Set a fitness goal to track your progress and stay motivated.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4 py-4">
+                    <div className="space-y-2">
+                      <label htmlFor="goal-title" className="text-sm font-medium">
+                        Goal Title *
+                      </label>
+                      <Input
+                        id="goal-title"
+                        placeholder="e.g., Run 5K, Bench 225lbs, Lose 10lbs"
+                        value={newGoalTitle}
+                        onChange={(e) => setNewGoalTitle(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            handleCreateGoal();
+                          }
+                        }}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="goal-description" className="text-sm font-medium">
+                        Description (optional)
+                      </label>
+                      <Textarea
+                        id="goal-description"
+                        placeholder="Add more details about your goal..."
+                        value={newGoalDescription}
+                        onChange={(e) => setNewGoalDescription(e.target.value)}
+                        rows={3}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="goal-due-date" className="text-sm font-medium">
+                        Due Date (optional)
+                      </label>
+                      <input
+                        id="goal-due-date"
+                        type="date"
+                        className="w-full border rounded-md px-3 py-2 text-sm"
+                        value={newGoalDueDate ? newGoalDueDate.toISOString().split('T')[0] : ""}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            setNewGoalDueDate(new Date(e.target.value));
+                          } else {
+                            setNewGoalDueDate(undefined);
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex gap-3 mt-4">
+                    <Button
+                      className="flex-1"
+                      style={{ backgroundColor: "#D50032", color: 'white' }}
+                      onClick={handleCreateGoal}
+                      disabled={!newGoalTitle.trim() || isCreatingGoal}
+                    >
+                      {isCreatingGoal ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Creating...
+                        </>
+                      ) : (
+                        'Create Goal'
+                      )}
+                    </Button>
+                    <Button
+                      className="flex-1"
+                      style={{ backgroundColor: "#0033A0", color: 'white' }}
+                      onClick={() => {
+                        setShowGoalDialog(false);
+                        setNewGoalTitle("");
+                        setNewGoalDescription("");
+                        setNewGoalDueDate(undefined);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </DialogContent>
+              </Dialog>
+              
+              {/* Edit Goal Dialog */}
+              <Dialog open={!!editingGoal} onOpenChange={(open) => !open && setEditingGoal(null)}>
+                <DialogContent className="bg-white [&>button]:hidden">
+                  <DialogHeader>
+                    <DialogTitle style={{ color: "#D50032" }}>Edit Goal</DialogTitle>
+                    <DialogDescription>
+                      Update your goal details.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4 py-4">
+                    <div className="space-y-2">
+                      <label htmlFor="edit-goal-title" className="text-sm font-medium">
+                        Goal Title *
+                      </label>
+                      <Input
+                        id="edit-goal-title"
+                        placeholder="e.g., Run 5K, Bench 225lbs, Lose 10lbs"
+                        value={editGoalTitle}
+                        onChange={(e) => setEditGoalTitle(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="edit-goal-description" className="text-sm font-medium">
+                        Description (optional)
+                      </label>
+                      <Textarea
+                        id="edit-goal-description"
+                        placeholder="Add more details about your goal..."
+                        value={editGoalDescription}
+                        onChange={(e) => setEditGoalDescription(e.target.value)}
+                        rows={3}
+                      />
+                    </div>
+            <div className="space-y-2">
+                      <label htmlFor="edit-goal-due-date" className="text-sm font-medium">
+                        Due Date (optional)
+                      </label>
+                      <input
+                        id="edit-goal-due-date"
+                        type="date"
+                        className="w-full border rounded-md px-3 py-2 text-sm"
+                        value={editGoalDueDate ? editGoalDueDate.toISOString().split('T')[0] : ""}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            setEditGoalDueDate(new Date(e.target.value));
+                          } else {
+                            setEditGoalDueDate(undefined);
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex gap-3 mt-4">
+                    <Button
+                      className="flex-1"
+                      style={{ backgroundColor: "#D50032", color: 'white' }}
+                      onClick={handleUpdateGoal}
+                      disabled={!editGoalTitle.trim() || isUpdatingGoal}
+                    >
+                      {isUpdatingGoal ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Updating...
+                        </>
+                      ) : (
+                        'Update Goal'
+                      )}
+                    </Button>
+                    <Button
+                      className="flex-1"
+                      style={{ backgroundColor: "#0033A0", color: 'white' }}
+                      onClick={() => {
+                        setEditingGoal(null);
+                        setEditGoalTitle("");
+                        setEditGoalDescription("");
+                        setEditGoalDueDate(undefined);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </DialogContent>
+              </Dialog>
+            </div>
+            
+            {loadingGoals ? (
+              <div className="flex items-center gap-2 text-gray-500 p-3">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <p>Loading goals...</p>
+              </div>
+            ) : goals.length === 0 ? (
+              <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg text-center">
+                <Target className="w-8 h-8 mx-auto mb-2 text-gray-400" />
+                <p className="text-gray-600 text-sm mb-2">No goals yet</p>
+                <p className="text-gray-500 text-xs">Create your first goal to start tracking your progress!</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {goals.map((goal) => (
+                  <div
+                    key={goal.id}
+                    className={`flex items-start gap-3 p-3 border rounded-lg transition-colors ${
+                      goal.completed
+                        ? 'bg-green-50 border-green-200'
+                        : 'bg-white border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    <button
+                      onClick={() => handleToggleGoal(goal.id, goal.completed)}
+                      className={`mt-0.5 flex-shrink-0 w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${
+                        goal.completed
+                          ? 'bg-green-500 border-green-500'
+                          : 'border-gray-300 hover:border-green-400'
+                      }`}
+                      aria-label={goal.completed ? 'Mark as incomplete' : 'Mark as complete'}
+                    >
+                      {goal.completed && <Check className="w-3 h-3 text-white" />}
+                    </button>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p
+                          className={`text-gray-700 flex-1 ${
+                            goal.completed ? 'line-through text-gray-500' : ''
+                          }`}
+                        >
+                          {goal.title}
+                        </p>
+                        {goal.description && (
+                          <button
+                            onClick={() => toggleDescription(goal.id)}
+                            className="flex-shrink-0 p-1 text-gray-400 hover:text-gray-600 transition-colors"
+                            aria-label={expandedDescriptions.has(goal.id) ? 'Hide description' : 'Show description'}
+                          >
+                            {expandedDescriptions.has(goal.id) ? (
+                              <ChevronDown className="w-4 h-4" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                      {goal.description && expandedDescriptions.has(goal.id) && (
+                        <p
+                          className={`text-sm mt-2 ${
+                            goal.completed ? 'text-gray-400' : 'text-gray-600'
+                          }`}
+                        >
+                          {goal.description}
+                        </p>
+                      )}
+                      {goal.dueDate && !goal.completed && (() => {
+                        const dueStatus = getDueDateStatus(goal.dueDate);
+                        if (!dueStatus) return null;
+                        const dueDate = normalizeDate(goal.dueDate);
+                        return (
+                          <div className="mt-2 flex items-center gap-2">
+                            <Calendar className={`w-3 h-3 ${
+                              dueStatus.status === 'overdue' ? 'text-red-500' :
+                              dueStatus.status === 'today' ? 'text-orange-500' :
+                              dueStatus.status === 'soon' ? 'text-yellow-500' :
+                              'text-gray-500'
+                            }`} />
+                            <span className={`text-xs ${
+                              dueStatus.status === 'overdue' ? 'text-red-600 font-medium' :
+                              dueStatus.status === 'today' ? 'text-orange-600 font-medium' :
+                              dueStatus.status === 'soon' ? 'text-yellow-600' :
+                              'text-gray-600'
+                            }`}>
+                              {dueStatus.status === 'overdue' && `Overdue by ${dueStatus.days} day${dueStatus.days !== 1 ? 's' : ''}`}
+                              {dueStatus.status === 'today' && 'Due today'}
+                              {dueStatus.status === 'soon' && `Due in ${dueStatus.days} day${dueStatus.days !== 1 ? 's' : ''}`}
+                              {dueStatus.status === 'upcoming' && dueDate && `Due ${dueDate.toLocaleDateString()}`}
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => handleEditGoal(goal)}
+                        className="flex-shrink-0 p-1 text-gray-400 hover:text-blue-500 transition-colors"
+                        aria-label="Edit goal"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteGoal(goal.id)}
+                        className="flex-shrink-0 p-1 text-gray-400 hover:text-red-500 transition-colors"
+                        aria-label="Delete goal"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+            )}
+          </div>
+          <Separator className="my-6" />
 
           {/* WEEKLY SUMMARY */}
           <Collapsible open={weeklyOpen} onOpenChange={setWeeklyOpen}>
