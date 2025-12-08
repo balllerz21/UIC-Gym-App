@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Activity } from "lucide-react";
 import { fetchWorkouts } from "@/app/utils/workouts";
+import { waitForAuthReady } from "@/app/utils/auth"; 
 
 function formatWorkoutDate(value: any): string {
   if (!value) return "No date";
@@ -26,9 +27,16 @@ export default function EditWorkoutsPage() {
   const [workouts, setWorkouts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
-
+  const [error, setError] = useState("");
+  
   useEffect(() => {
     async function load() {
+      const user = await waitForAuthReady();
+      if (!user) {
+        setError("You must be logged in.");
+        setLoading(false);
+        return;
+      }
       const logs = await fetchWorkouts();
       setWorkouts(logs);
       setLoading(false);

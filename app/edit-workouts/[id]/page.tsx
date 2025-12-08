@@ -10,6 +10,7 @@ import {
   updateWorkout,
   deleteWorkout,
 } from "@/app/utils/workouts";
+import { waitForAuthReady } from "@/app/utils/auth"; 
 
 export default function EditWorkoutPage() {
   const { id } = useParams();
@@ -22,10 +23,17 @@ export default function EditWorkoutPage() {
   const [search, setSearch] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
+  const [error, setError] = useState("");
 
   // fetch workout info by id
   useEffect(() => {
     async function load() {
+      const user = await waitForAuthReady();
+      if (!user) {
+        setError("You must be logged in.");
+        setLoading(false);
+        return;
+      }
       const w = await getWorkoutById(id as string);
       setWorkout(w);
       setLoading(false);

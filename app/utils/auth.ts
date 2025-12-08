@@ -15,6 +15,14 @@ import {
 export function onAuthChanged(cb: (user: User | null) => void) {
   return onAuthStateChanged(auth, cb);
 }
+export function waitForAuthReady(): Promise<User | null> {
+  return new Promise(resolve => {
+    const unsub = onAuthStateChanged(auth, user => {
+      unsub();
+      resolve(user);
+    });
+  });
+}
 
 export async function signInWithGoogle() {
   const provider = new GoogleAuthProvider();

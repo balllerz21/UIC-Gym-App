@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createUserEvent, fetchAllEvents } from "@/app/utils/events";
 import { onAuthChanged } from "../utils/auth";
-
+import { waitForAuthReady } from "@/app/utils/auth"; 
 import {
   Tooltip,
   TooltipContent,
@@ -34,11 +34,11 @@ export default function CalendarPage() {
 
   // Month + Year state 
   const [year, setYear] = useState(2025);
-  const [month, setMonth] = useState(10); 
+  const [month, setMonth] = useState(11); 
 
   const [events, setEvents] = useState<AnyEvent[]>([]);
   const [loading, setLoading] = useState(true);
-
+  const [error, setError] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
   const [newEvent, setNewEvent] = useState({
     title: "",
@@ -59,6 +59,12 @@ export default function CalendarPage() {
   useEffect(() => {
     async function load() {
       try {
+        const user = await waitForAuthReady();
+        if (!user) {
+          setError("You must be logged in.");
+          setLoading(false);
+          return;
+        }
         const { all } = await fetchAllEvents();
         setEvents(all as AnyEvent[]);
       } finally {

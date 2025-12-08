@@ -137,7 +137,7 @@ export async function fetchWorkouts() {
   const uid = requireUid();
   if (!uid) return [];
 
-  const snap = await getDocs(query(workoutsCol(uid), orderBy("date", "desc")));
+  const snap = await getDocs(query(workoutsCol(uid), orderBy("createdAt", "desc")));
   const list = safeDocsMap(snap);
 
   return list.map(w => {
@@ -174,7 +174,7 @@ export async function getMostRecentWorkout() {
   const uid = requireUid();
   if (!uid) return null;
 
-  const snap = await getDocs(query(workoutsCol(uid), orderBy("date", "desc")));
+  const snap = await getDocs(query(workoutsCol(uid), orderBy("createdAt", "desc")));
   const list = safeDocsMap(snap) as WorkoutDoc[];
 
   if (!list.length) return null;
@@ -233,9 +233,9 @@ export async function getWeeklySummary() {
   const filtered = mapped.filter(w => w.dateObj && w.dateObj >= cutoff);
 
   filtered.sort((a, b) => {
-    const ad = a.dateObj?.getTime() ?? 0;
-    const bd = b.dateObj?.getTime() ?? 0;
-    return bd - ad;
+    const at = a.createdAt?.seconds ?? 0;
+    const bt = b.createdAt?.seconds ?? 0;
+    return bt - at;
   });
 
   return filtered.map(w => ({

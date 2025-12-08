@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Guard from "@/components/Guard";
 import ProfileDropdown from "@/components/ProfileDropdown";
+import { waitForAuthReady } from "@/app/utils/auth"; 
 
 import {
   fetchWorkouts,
@@ -32,6 +33,12 @@ export default function LogWorkoutPage() {
   useEffect(() => {
     async function loadLogs() {
       try {
+        const user = await waitForAuthReady();
+        if (!user) {
+          setError("You must be logged in.");
+          setLoading(false);
+          return;
+        }
         const logs = await fetchWorkouts();
         setPastLogs(logs);
       } catch (e) {
