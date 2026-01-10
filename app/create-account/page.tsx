@@ -223,8 +223,9 @@
 //     </div>
 //   );
 // }
-"use client";
+'use client';
 
+export const dynamic = "force-dynamic";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -234,8 +235,8 @@ import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Dumbbell } from "lucide-react";
 
+import { getFirebaseAuth } from "@/firebase/firebase";
 import { signInWithGoogle } from "@/app/utils/auth";
-import { auth } from "@/firebase/firebase";
 import { updateProfile } from "firebase/auth";
 
 export default function CreateAccountPage() {
@@ -276,7 +277,8 @@ export default function CreateAccountPage() {
     setError("");
   
     try {
-      const user = auth.currentUser;
+      const auth = getFirebaseAuth();
+      const user = auth?.currentUser;
   
       if (!user) {
         setError("You are not signed in. Please try again.");

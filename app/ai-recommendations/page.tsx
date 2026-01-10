@@ -9,7 +9,6 @@ import { ArrowLeft, MessageSquare, Send, Activity, Loader2, Target } from "lucid
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthChanged } from "@/app/utils/auth";
-import { auth } from "@/firebase/firebase";
 import { fetchWorkouts } from "@/app/utils/workouts";
 import { fetchGoals } from "@/app/utils/goals";
 import { 
