@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
-import { getAuth } from "firebase/auth";
+import { getAuth, type Auth } from "firebase/auth";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FB_API_KEY!,
@@ -13,5 +13,14 @@ const firebaseConfig = {
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 
-export const auth = getAuth(app);
+
 export const db = getFirestore(app);
+let auth: Auth | null = null;
+
+export function getFirebaseAuth() {
+  if (typeof window === "undefined") return null;
+  if (!auth) {
+    auth = getAuth(app);
+  }
+  return auth;
+}

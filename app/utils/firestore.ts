@@ -1,4 +1,4 @@
-import { auth, db } from "@/firebase/firebase";
+import { db, getFirebaseAuth } from "@/firebase/firebase";
 import {
   collection,
   doc,
@@ -7,11 +7,11 @@ import {
   type QuerySnapshot
 } from "firebase/firestore";
 
-export function requireUid(): string | null{
-  const uid = auth.currentUser?.uid;
-  if (!uid) return null;
-  return uid;
+export function requireUid(): string | null {
+  const auth = typeof window === "undefined" ? null : getFirebaseAuth();
+  return auth?.currentUser?.uid ?? null;
 }
+
 
 export function col(path: string) {
   return collection(db, path);

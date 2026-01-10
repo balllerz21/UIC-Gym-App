@@ -1,4 +1,5 @@
-import { auth } from "@/firebase/firebase";
+import { getAuth, type Auth } from "firebase/auth";
+import { getFirebaseAuth } from "@/firebase/firebase";
 import {
   GoogleAuthProvider,
   signInWithPopup,
@@ -12,11 +13,34 @@ import {
   type User
 } from "firebase/auth";
 
+// new helper due to vercel errors
+function getAuthOrNull() {
+  return typeof window === "undefined" ? null : getFirebaseAuth();
+}
+
+function getAuthOrThrow() {
+  const auth = getAuthOrNull();
+  if (!auth) {
+    throw new Error("Firebase Auth not available (SSR/build)");
+  }
+  return auth;
+}
+
 export function onAuthChanged(cb: (user: User | null) => void) {
+  const auth = getAuthOrNull();
+  if (!auth) return () => {}; // SSR-safe 
   return onAuthStateChanged(auth, cb);
 }
+
+
 export function waitForAuthReady(): Promise<User | null> {
   return new Promise(resolve => {
+    const auth = getAuthOrNull();
+    if (!auth) {
+      resolve(null);
+      return;
+    }
+
     const unsub = onAuthStateChanged(auth, user => {
       unsub();
       resolve(user);
@@ -24,22 +48,27 @@ export function waitForAuthReady(): Promise<User | null> {
   });
 }
 
+
 export async function signInWithGoogle() {
+  const auth = getAuthOrThrow();
+
   const provider = new GoogleAuthProvider();
   provider.addScope("email");
   provider.setCustomParameters({ prompt: "select_account" });
 
   try {
     const result = await signInWithPopup(auth, provider);
+
     const email =
       (result as any)?._tokenResponse?.email ||
       result.user?.email ||
       result.user?.providerData?.[0]?.email;
+
     if (!email) {
       await auth.signOut();
       return { ok: false, message: "Unable to retrieve email." };
     }
-    // UIC only
+
     const allowed =
       email.endsWith("@uic.edu") || email.endsWith("@uicmail.uic.edu");
 
@@ -48,12 +77,7 @@ export async function signInWithGoogle() {
       return { ok: false, message: "Only UIC emails are allowed." };
     }
 
-    return {
-      ok: true,
-      email,  
-      user: result.user
-    };
-
+    return { ok: true, email, user: result.user };
   } catch (err: any) {
     let msg = "Google login failed.";
 
@@ -67,6 +91,7 @@ export async function signInWithGoogle() {
     return { ok: false, message: msg };
   }
 }
+
 
 // legacy log in options
 
@@ -120,15 +145,17 @@ export async function signInWithGoogle() {
 
 
 export async function signOut() {
-  if (!auth.currentUser) return;
+  const auth = getAuthOrNull();
+  if (!auth || !auth.currentUser) return;
 
   await fbSignOut(auth);
-
-  // Clear any leftover state
   auth.updateCurrentUser(null);
 }
 
 
+
 export function requireUid(): string | null {
-  return auth.currentUser?.uid ?? null;
+  const auth = getAuthOrNull();
+  return auth?.currentUser?.uid ?? null;
 }
+
